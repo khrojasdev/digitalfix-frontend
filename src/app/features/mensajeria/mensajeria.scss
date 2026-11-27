@@ -1,0 +1,102 @@
+.encabezado {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+
+  h1 { margin: 0; }
+}
+
+mat-tab-group { margin-top: 8px; }
+
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.brokers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.broker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--df-borde);
+  border-radius: var(--df-radio-chico);
+
+  &--controlador { border-color: var(--df-violeta); }
+}
+
+.enlace {
+  padding: 0;
+  min-width: 0;
+  text-align: left;
+}
+
+.seleccionada td { background: color-mix(in srgb, var(--df-acento) 8%, transparent); }
+
+.formulario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+
+  mat-form-field { width: 180px; }
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+
+  dt { color: var(--df-texto-suave); }
+  dd { margin: 0; }
+}
+
+.compacta td,
+.compacta th { padding: 0 8px; }
+
+.peligro { color: var(--df-peligro); }
+
+.lista-grupos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+
+  li { display: flex; align-items: center; gap: 8px; }
+}
+
+.miembro { margin: 4px 0; font-size: 0.9rem; }
+
+.muerto {
+  border-top: 1px solid var(--df-borde);
+  padding: 8px 0;
+
+  p { margin: 0 0 4px; }
+
+  pre {
+    margin: 0;
+    padding: 8px;
+    max-height: 160px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: var(--df-superficie-alta);
+    border-radius: var(--df-radio-chico);
+    font-size: 0.8rem;
+  }
+}
+
+.derecha { text-align: right; }

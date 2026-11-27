@@ -10,10 +10,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 
 import { ESTADOS, NOMBRE_TIPO_EVENTO } from '../workorders/ordenes.service';
 import { NotificacionesService } from './notificaciones.service';
-import { Aviso, AvisoStock } from './notificaciones.models';
+import { Aviso, AvisoStock, AvisoSla } from './notificaciones.models';
 
 /**
  * Vista de notificaciones.
@@ -36,6 +37,7 @@ import { Aviso, AvisoStock } from './notificaciones.models';
     MatButtonModule,
     MatProgressBarModule,
     MatTableModule,
+    RouterLink,
   ],
   templateUrl: './notificaciones.html',
   styleUrl: './notificaciones.scss',
@@ -50,6 +52,9 @@ export class Notificaciones implements OnInit {
 
   protected readonly avisos = signal<Aviso[]>([]);
   protected readonly avisosStock = signal<AvisoStock[]>([]);
+  protected readonly avisosSla = signal<AvisoSla[]>([]);
+  protected readonly errorSla = signal<string | null>(null);
+  protected readonly columnasSla = ['severidad', 'ordenId', 'mensaje', 'avisadoEn'];
 
   protected readonly tipos = ESTADOS;
   protected readonly nombreTipo: Record<string, string | undefined> = NOMBRE_TIPO_EVENTO;
@@ -101,6 +106,15 @@ export class Notificaciones implements OnInit {
       error: (e: unknown) => {
         this.error.set(this.mensaje(e));
         this.cargando.set(false);
+      },
+    });
+
+    this.errorSla.set(null);
+    this.notificaciones.listarAvisosSla().subscribe({
+      next: (sla) => this.avisosSla.set(sla ?? []),
+      error: () => {
+        this.avisosSla.set([]);
+        this.errorSla.set('No se pudieron cargar las alertas de SLA.');
       },
     });
 

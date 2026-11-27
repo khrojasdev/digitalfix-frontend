@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import { Notificaciones } from './notificaciones';
 import { environment } from '../../../environments/environment';
+import { provideRouter } from '@angular/router';
 
 describe('Notificaciones', () => {
   let fixture: ComponentFixture<Notificaciones>;
@@ -13,7 +14,7 @@ describe('Notificaciones', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Notificaciones],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
     fixture = TestBed.createComponent(Notificaciones);
     http = TestBed.inject(HttpTestingController);
@@ -22,10 +23,21 @@ describe('Notificaciones', () => {
       { ordenId: 7, tipoEvento: 'CREADA', mensaje: 'Orden creada', empresaId: 1, fechaEvento: '2026-10-01T10:00:00', fechaAviso: '2026-10-01T10:00:05' },
       { ordenId: 8, tipoEvento: 'CERRADA', mensaje: 'Orden cerrada', empresaId: 1, fechaEvento: '2026-10-20T10:00:00', fechaAviso: '2026-10-20T10:00:05' },
     ]);
+    http.expectOne(`${base}/api/avisos/sla`).flush([
+      { ordenId: 9, tipo: 'SIN_TECNICO', severidad: 'ALTA', activa: true, mensaje: '[ALTA] La orden #9 quedo sin tecnico.',
+        empresaId: 1, detectadaEn: '2026-10-20T11:00:00Z', avisadoEn: '2026-10-20T11:00:01Z' },
+    ]);
     http.expectOne(`${base}/api/avisos/stock`).flush([
       { repuestoId: 1, sku: 'BRK-16A', mensaje: 'Stock bajo mínimo', empresaId: 1, fechaAviso: '2026-10-15T09:00:00' },
     ]);
     fixture.detectChanges();
+  });
+
+  it('muestra las alertas de SLA con su severidad y enlace a la orden', () => {
+    const texto = fixture.nativeElement.textContent as string;
+    expect(texto).toContain('Alertas de SLA');
+    expect(texto).toContain('La orden #9 quedo sin tecnico.');
+    expect(texto).toContain('ALTA');
   });
 
   afterEach(() => http.verify());
@@ -55,6 +67,7 @@ describe('Notificaciones', () => {
     http.expectOne(`${base}/api/avisos`).flush([
       { ordenId: 6, tipoEvento: 'CREADA', mensaje: 'Se creo la orden #6.', empresaId: 1, fechaEvento: '2026-10-25T22:31:23', fechaAviso: '2026-10-25T22:31:23' },
     ]);
+    http.expectOne(`${base}/api/avisos/sla`).flush([]);
     http.expectOne(`${base}/api/avisos/stock`).flush({ error: 'ruta_no_encontrada' }, { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
 

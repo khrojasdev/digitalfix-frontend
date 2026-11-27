@@ -8,6 +8,7 @@ import { of } from 'rxjs';
 import { OrdenDetalle } from './orden-detalle';
 import { AuthContextService } from '../../../core/auth/auth-context.service';
 import { environment } from '../../../../environments/environment';
+import { enVivoDePrueba } from '../../../../testing/en-vivo-doble';
 
 const ORDEN = { id: 7, servicioId: 5, estado: 'ASIGNADA', asignadoA: 'Pedro Soto', comentarios: 'Av. Brasil 123', fechaCreacion: '2026-10-26T09:00:00', fechaActualizacion: null, tecnicoId: 4 };
 const HISTORIAL = [
@@ -29,6 +30,7 @@ describe('OrdenDetalle', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        enVivoDePrueba().proveedor,
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id }) } } },
         { provide: AuthContextService, useValue: { tieneAlguno$: (buscados: string[]) => of(buscados.some((r) => roles.includes(r))) } },
         { provide: MatDialog, useValue: { open: abrir } },

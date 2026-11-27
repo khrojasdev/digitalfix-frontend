@@ -34,6 +34,7 @@ const COLOR_ESTADO: Record<string, string> = {
   ASIGNADA: 'var(--df-violeta)',
   EN_DESPLAZAMIENTO: 'var(--df-acento)',
   EN_EJECUCION: 'var(--df-aviso)',
+  POR_REASIGNAR: 'var(--df-peligro)',
   CERRADA: 'var(--df-exito)',
   CANCELADA: 'var(--df-peligro)',
 };

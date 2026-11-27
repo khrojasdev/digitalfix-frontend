@@ -45,3 +45,17 @@
   align-items: center;
   gap: 4px;
 }
+
+/* Una orden que acaba de cambiar (panel en vivo) se resalta un momento. */
+.fila-reciente td {
+  animation: resaltar 2.5s ease-out;
+}
+
+@keyframes resaltar {
+  from { background: color-mix(in srgb, var(--df-acento) 18%, transparent); }
+  to { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fila-reciente td { animation: none; }
+}

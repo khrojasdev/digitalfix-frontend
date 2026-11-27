@@ -16,9 +16,12 @@ import {
   NOMBRE_ESTADO,
   Orden,
   OrdenesService,
+  admiteLiberacion,
+  esConflictoDeVersion,
   mensajeOrdenes,
   pasoDelTecnico,
 } from '../ordenes.service';
+import { DatosLiberacion, LiberarOrdenDialog } from '../liberar-orden.dialog';
 import { Tecnico } from '../tecnicos/tecnicos.service';
 import { CambioConfirmado, CambioEstadoDialog, DatosCambioEstado } from '../cambio-estado.dialog';
 
@@ -44,6 +47,7 @@ export class MisOrdenes implements OnInit {
 
   protected readonly nombreEstado: Record<string, string | undefined> = NOMBRE_ESTADO;
   protected readonly pasoDelTecnico = pasoDelTecnico;
+  protected readonly admiteLiberacion = admiteLiberacion;
 
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -107,7 +111,7 @@ export class MisOrdenes implements OnInit {
     const paso = pasoDelTecnico(orden.estado);
     if (!paso) return;
     this.cambiando.set(orden.id);
-    this.service.cambiarEstado(orden.id, paso.destino, comentario).subscribe({
+    this.service.cambiarEstado(orden.id, paso.destino, comentario, orden.version).subscribe({
       next: (actualizada) => {
         this.ordenes.update((lista) => lista.map((o) => (o.id === actualizada.id ? actualizada : o)));
         this.cambiando.set(null);
@@ -116,7 +120,22 @@ export class MisOrdenes implements OnInit {
       error: (e: unknown) => {
         this.cambiando.set(null);
         this.aviso.open(mensajeOrdenes(e, 'actualizar la orden'), 'Cerrar', { duration: 5000 });
+        // La reasignaron o la cambio el supervisor: se recarga para ver como quedo.
+        if (esConflictoDeVersion(e) || (e as { status?: number })?.status === 403) this.cargar();
       },
+    });
+  }
+
+  /** No puede seguir: la libera con un motivo y sale de su lista. */
+  protected liberar(orden: Orden): void {
+    const ref = this.dialogo.open<LiberarOrdenDialog, DatosLiberacion, Orden>(LiberarOrdenDialog, {
+      data: { orden },
+      autoFocus: 'first-tabbable',
+    });
+    ref.afterClosed().subscribe((liberada) => {
+      if (!liberada) return;
+      this.ordenes.update((lista) => lista.filter((o) => o.id !== liberada.id));
+      this.aviso.open(`Orden #${liberada.id} liberada. El supervisor ya fue avisado.`, 'Cerrar', { duration: 5000 });
     });
   }
 }

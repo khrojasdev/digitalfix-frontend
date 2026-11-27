@@ -86,6 +86,10 @@
     </section>
 
     @if (gestiona$ | async) {
+      <app-panel-en-vivo />
+    }
+
+    @if (gestiona$ | async) {
       <section class="rejilla-2">
         <div class="tarjeta bloque">
           <h2 class="tarjeta-titulo">

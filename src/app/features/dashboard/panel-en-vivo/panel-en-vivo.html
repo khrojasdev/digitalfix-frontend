@@ -1,0 +1,99 @@
+<section class="tarjeta bloque en-vivo" aria-labelledby="titulo-en-vivo">
+  <header class="cabecera">
+    <h2 class="tarjeta-titulo" id="titulo-en-vivo">
+      <mat-icon>sensors</mat-icon>
+      Operación en tiempo real
+    </h2>
+    <span class="conexion conexion--{{ enVivo.estado() }}" role="status" aria-live="polite">
+      <span class="punto" aria-hidden="true"></span>
+      {{ textoConexion() }}
+    </span>
+  </header>
+
+  @if (sinReport()) {
+    <p class="texto-suave">
+      No se pudo leer el resumen en vivo (ms-digitalfix-report). Los eventos nuevos se siguen mostrando abajo.
+    </p>
+  }
+
+  <div class="ultima-hora" aria-label="Última hora">
+    @for (e of etiquetas; track e.clave) {
+      <div class="cifra" [class.cifra--alerta]="e.clave === 'liberadas' && valor(e.clave) > 0">
+        <mat-icon>{{ e.icono }}</mat-icon>
+        <strong>{{ valor(e.clave) }}</strong>
+        <span>{{ e.nombre }}</span>
+      </div>
+    }
+    <div class="cifra" matTooltip="Promedio de la última hora, desde que se crea la orden hasta que tiene técnico">
+      <mat-icon>timer</mat-icon>
+      <strong>{{ foto()?.minutosMedioHastaAsignar ?? '—' }}</strong>
+      <span>min hasta asignar</span>
+    </div>
+  </div>
+
+  <div class="rejilla">
+    <div class="columna">
+      <h3>Alertas de SLA</h3>
+      @if (listaAlertas().length === 0) {
+        <p class="texto-suave vacio"><mat-icon inline>verified</mat-icon> Ninguna orden fuera de plazo.</p>
+      } @else {
+        <ul class="alertas">
+          @for (a of listaAlertas(); track a.ordenId + a.tipo) {
+            <li class="alerta alerta--{{ a.severidad }}">
+              <mat-icon>{{ a.tipo === 'SIN_TECNICO' ? 'person_off' : 'schedule' }}</mat-icon>
+              <div>
+                <p>{{ a.mensaje }}</p>
+                <a mat-button [routerLink]="['/workorders', a.ordenId]">Ver orden #{{ a.ordenId }}</a>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+
+      @if ((foto()?.porReasignar ?? []).length > 0) {
+        <h3>Esperan otro técnico</h3>
+        <ul class="por-reasignar">
+          @for (o of foto()?.porReasignar ?? []; track o.ordenId) {
+            <li>
+              <a [routerLink]="['/workorders', o.ordenId]">#{{ o.ordenId }}</a>
+              <span>{{ o.liberadaPor ? o.liberadaPor + ': ' : '' }}{{ o.motivo || 'sin motivo' }}</span>
+              <span class="texto-suave">hace {{ o.minutosEsperando }} min</span>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+
+    <div class="columna">
+      <h3>Abiertas ahora</h3>
+      <div class="abiertas">
+        @for (a of abiertas(); track a.estado) {
+          <span class="etiqueta etiqueta--{{ a.estado }}">{{ nombreEstado[a.estado] ?? a.estado }}: {{ a.n }}</span>
+        } @empty {
+          <span class="texto-suave">No hay órdenes abiertas.</span>
+        }
+      </div>
+
+      <h3>Eventos por minuto</h3>
+      <div class="grafico" role="img"
+           [attr.aria-label]="'Eventos de los últimos ' + grafico().length + ' minutos'">
+        @for (p of grafico(); track p.minuto) {
+          <span class="barra" [style.height.%]="p.alto" [matTooltip]="(p.minuto | date: 'HH:mm') + ': ' + p.eventos"></span>
+        }
+      </div>
+
+      <h3>Últimos movimientos</h3>
+      <ol class="feed" aria-live="polite">
+        @for (f of feed(); track $index) {
+          <li>
+            <span class="punto etiqueta--{{ f.estado }}" aria-hidden="true"></span>
+            <a [routerLink]="['/workorders', f.ordenId]">{{ f.texto }}</a>
+            <time class="texto-suave">{{ f.en | date: 'HH:mm:ss' }}</time>
+          </li>
+        } @empty {
+          <li class="texto-suave">Sin movimientos todavía.</li>
+        }
+      </ol>
+    </div>
+  </div>
+</section>

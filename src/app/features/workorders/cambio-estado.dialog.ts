@@ -13,6 +13,8 @@ export interface DatosCambioEstado {
   destino: EstadoOrden;
   /** Texto del boton de confirmar; por defecto "Pasar a <estado>". */
   accion?: string;
+  /** Texto de ayuda sobre el comentario; por defecto, que lo ve el cliente. */
+  ayuda?: string;
 }
 
 /** Lo que devuelve el dialogo al confirmar. */
@@ -31,7 +33,7 @@ export interface CambioConfirmado {
   template: `
     <h2 mat-dialog-title>Orden #{{ datos.ordenId }}: {{ nombreDestino }}</h2>
     <mat-dialog-content>
-      <p class="texto-suave ayuda">Puedes dejar un comentario: queda en el historial de la orden y el cliente lo ve en su aviso.</p>
+      <p class="texto-suave ayuda">{{ datos.ayuda || 'Puedes dejar un comentario: queda en el historial de la orden y el cliente lo ve en su aviso.' }}</p>
       <mat-form-field appearance="outline" class="campo">
         <mat-label>Comentario (opcional)</mat-label>
         <textarea matInput [formControl]="comentario" rows="4" maxlength="500"

@@ -1,23 +1,28 @@
 import { AsyncPipe, DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { catchError, debounceTime, forkJoin, map, of, withLatestFrom } from 'rxjs';
 
 import { AuthContextService } from '../../core/auth/auth-context.service';
 import { CatalogoService } from '../catalog/catalogo.service';
 import { Repuesto, Servicio } from '../catalog/catalogo.models';
 import { mensajeDeError } from '../catalog/mensaje-error';
 import { ESTADOS, ESTADOS_ABIERTOS, NOMBRE_ESTADO, Orden, OrdenesService } from '../workorders/ordenes.service';
+import { EnVivoService } from '../../core/http/en-vivo.service';
+import { PanelEnVivoComponent, describir } from './panel-en-vivo/panel-en-vivo';
 
 const COLOR_ESTADO: Record<string, string> = {
   CREADA: 'var(--df-info)',
   ASIGNADA: 'var(--df-violeta)',
   EN_DESPLAZAMIENTO: 'var(--df-acento)',
   EN_EJECUCION: 'var(--df-aviso)',
+  POR_REASIGNAR: 'var(--df-peligro)',
   CERRADA: 'var(--df-exito)',
   CANCELADA: 'var(--df-peligro)',
 };
@@ -34,7 +39,16 @@ const COLOR_ESTADO: Record<string, string> = {
  */
 @Component({
   selector: 'app-dashboard',
-  imports: [AsyncPipe, DatePipe, MatIconModule, MatButtonModule, MatProgressBarModule, MatTableModule, RouterLink],
+  imports: [
+    AsyncPipe,
+    DatePipe,
+    MatIconModule,
+    MatButtonModule,
+    MatProgressBarModule,
+    MatTableModule,
+    PanelEnVivoComponent,
+    RouterLink,
+  ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
 })
@@ -113,8 +127,28 @@ export class Dashboard implements OnInit {
     [...(this.ordenes() ?? [])].sort((a, b) => (b.fechaCreacion ?? '').localeCompare(a.fechaCreacion ?? '')).slice(0, 5),
   );
 
+  private readonly enVivo = inject(EnVivoService);
+  private readonly aviso = inject(MatSnackBar);
+  private readonly destruir = inject(DestroyRef);
+
   ngOnInit(): void {
     this.cargar();
+    // Las ordenes del panel se actualizan solas cuando algo cambia. Al cliente
+    // ademas se le avisa que paso con la suya (llega solo lo de sus ordenes).
+    const actividad$ = this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir));
+    actividad$.pipe(withLatestFrom(this.soloCliente$)).subscribe(([evento, soloCliente]) => {
+      if (soloCliente) this.aviso.open(`Tu orden: ${describir(evento)}.`, 'Cerrar', { duration: 6000 });
+    });
+    actividad$.pipe(debounceTime(1500)).subscribe(() => this.recargarOrdenes());
+  }
+
+  private recargarOrdenes(): void {
+    this.ordenesService
+      .listar()
+      .pipe(catchError(() => of(null)))
+      .subscribe((ordenes) => {
+        if (ordenes) this.ordenes.set(ordenes);
+      });
   }
 
   protected cargar(): void {

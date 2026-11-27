@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { Dashboard } from './dashboard';
 import { cuentaDePrueba, proveedoresMsalDePrueba } from '../../../testing/msal-doble';
+import { enVivoDePrueba } from '../../../testing/en-vivo-doble';
 
 /**
  * El panel no inventa ninguna cifra: todo lo que muestra sale de tres
@@ -22,6 +23,7 @@ describe('Dashboard', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        enVivoDePrueba().proveedor,
         ...proveedoresMsalDePrueba(cuentaDePrueba()),
       ],
     }).compileComponents();
@@ -149,6 +151,8 @@ describe('Dashboard', () => {
     // queda sin responder, verify() falla y deja el TestBed a medio montar,
     // lo que arrastra a los specs que corren despues.
     http.match((r) => r.url.endsWith('/api/me')).forEach((r) => r.flush(null));
+    // El panel en vivo del supervisor pide su foto inicial a report.
+    http.match((r) => r.url.endsWith('/api/reports/en-vivo')).forEach((r) => r.flush(null, { status: 503, statusText: 'No disponible' }));
     http.verify();
   });
   function rol(roles: string[]) {

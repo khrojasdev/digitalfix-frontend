@@ -1,0 +1,352 @@
+<section class="pagina">
+  <header class="encabezado">
+    <div>
+      <h1>Mensajería</h1>
+      <p class="texto-suave">Administración de Kafka y RabbitMQ. Los cambios quedan registrados con tu cuenta.</p>
+    </div>
+    <button mat-stroked-button type="button" (click)="cargar()" [disabled]="cargando()">
+      <mat-icon>refresh</mat-icon>
+      Actualizar
+    </button>
+  </header>
+
+  @if (cargando() || trabajando()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <mat-tab-group animationDuration="0ms">
+    <!-- ======================= KAFKA: TOPICOS ======================= -->
+    <mat-tab label="Kafka · tópicos">
+      @if (errorKafka()) {
+        <div class="mensaje mensaje--error" role="alert"><mat-icon>error_outline</mat-icon>{{ errorKafka() }}</div>
+      }
+
+      @if (cluster(); as c) {
+        <div class="tarjeta bloque">
+          <h2 class="tarjeta-titulo">Cluster {{ c.clusterId }}</h2>
+          <div class="brokers">
+            @for (b of c.brokers; track b.id) {
+              <span class="broker" [class.broker--controlador]="b.id === c.controlador">
+                <mat-icon>dns</mat-icon>
+                Broker {{ b.id }} · {{ b.host }}:{{ b.puerto }}
+                @if (b.rack) {
+                  <span class="texto-suave">· {{ b.rack }}</span>
+                }
+                @if (b.id === c.controlador) {
+                  <span class="etiqueta etiqueta--ASIGNADA">controlador</span>
+                }
+              </span>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="rejilla">
+        <div class="tarjeta bloque">
+          <h2 class="tarjeta-titulo">Tópicos</h2>
+          <div class="contenedor-tabla">
+            <table mat-table [dataSource]="topicos()">
+              <ng-container matColumnDef="nombre">
+                <th mat-header-cell *matHeaderCellDef>Nombre</th>
+                <td mat-cell *matCellDef="let t">
+                  <button mat-button type="button" class="enlace" (click)="verTopico(t.nombre)">{{ t.nombre }}</button>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="particiones">
+                <th mat-header-cell *matHeaderCellDef>Particiones</th>
+                <td mat-cell *matCellDef="let t">{{ t.particiones }}</td>
+              </ng-container>
+              <ng-container matColumnDef="replicas">
+                <th mat-header-cell *matHeaderCellDef>Réplicas</th>
+                <td mat-cell *matCellDef="let t">{{ t.replicas }}</td>
+              </ng-container>
+              <ng-container matColumnDef="mensajes">
+                <th mat-header-cell *matHeaderCellDef>Mensajes</th>
+                <td mat-cell *matCellDef="let t">{{ t.mensajes | number }}</td>
+              </ng-container>
+              <ng-container matColumnDef="estado">
+                <th mat-header-cell *matHeaderCellDef>Estado</th>
+                <td mat-cell *matCellDef="let t">
+                  @if (t.subReplicado) {
+                    <span class="etiqueta etiqueta--peligro" matTooltip="Hay réplicas fuera de sincronía (un broker caído o atrasado)">sub-replicado</span>
+                  } @else {
+                    <span class="etiqueta etiqueta--activo">en sincronía</span>
+                  }
+                  @if (t.protegido) {
+                    <mat-icon inline matTooltip="Tópico de la solución: no se borra desde aquí">lock</mat-icon>
+                  }
+                </td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="columnasTopicos"></tr>
+              <tr mat-row *matRowDef="let fila; columns: columnasTopicos" [class.seleccionada]="topico()?.nombre === fila.nombre"></tr>
+            </table>
+          </div>
+
+          <h3>Nuevo tópico</h3>
+          <form class="formulario" [formGroup]="nuevo" (ngSubmit)="crear()">
+            <mat-form-field appearance="outline">
+              <mat-label>Nombre</mat-label>
+              <input matInput formControlName="nombre" placeholder="digitalfix.pruebas" autocomplete="off" />
+              <mat-error>Letras, números, punto, guion y guion bajo.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Particiones</mat-label>
+              <input matInput type="number" formControlName="particiones" min="1" max="50" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Réplicas</mat-label>
+              <input matInput type="number" formControlName="replicas" min="1" [max]="cluster()?.brokers?.length ?? 5" />
+              <mat-hint>Hasta {{ cluster()?.brokers?.length ?? '?' }} (los brokers)</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>cleanup.policy</mat-label>
+              <mat-select formControlName="politica">
+                <mat-option value="delete">delete (se borra por antigüedad)</mat-option>
+                <mat-option value="compact">compact (último valor por clave)</mat-option>
+                <mat-option value="compact,delete">compact,delete</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Retención (días)</mat-label>
+              <input matInput type="number" formControlName="dias" min="0.01" step="1" />
+            </mat-form-field>
+            <button mat-flat-button type="submit" [disabled]="nuevo.invalid || trabajando()">
+              <mat-icon>add</mat-icon>
+              Crear tópico
+            </button>
+          </form>
+        </div>
+
+        @if (topico(); as t) {
+          <div class="tarjeta bloque">
+            <h2 class="tarjeta-titulo">
+              {{ t.nombre }}
+              @if (t.protegido) {
+                <span class="etiqueta etiqueta--aviso">protegido</span>
+              }
+            </h2>
+            <dl class="datos">
+              <dt>cleanup.policy</dt>
+              <dd>{{ politica() ?? '—' }}</dd>
+              <dt>Retención</dt>
+              <dd>{{ retencionLegible(retencion()) }} <span class="texto-suave">({{ retencion() ?? '—' }} ms)</span></dd>
+              <dt>min.insync.replicas</dt>
+              <dd>{{ minIsr() ?? '—' }} de {{ t.replicas }}</dd>
+              <dt>Lo leen</dt>
+              <dd>{{ t.gruposQueLoLeen.length ? t.gruposQueLoLeen.join(', ') : 'ningún consumer group' }}</dd>
+            </dl>
+
+            <div class="contenedor-tabla">
+              <table mat-table [dataSource]="t.particiones" class="compacta">
+                <ng-container matColumnDef="numero">
+                  <th mat-header-cell *matHeaderCellDef>#</th>
+                  <td mat-cell *matCellDef="let p">{{ p.numero }}</td>
+                </ng-container>
+                <ng-container matColumnDef="lider">
+                  <th mat-header-cell *matHeaderCellDef>Líder</th>
+                  <td mat-cell *matCellDef="let p">{{ p.lider ?? 'sin líder' }}</td>
+                </ng-container>
+                <ng-container matColumnDef="replicas">
+                  <th mat-header-cell *matHeaderCellDef>Réplicas</th>
+                  <td mat-cell *matCellDef="let p">{{ p.replicas.join(', ') }}</td>
+                </ng-container>
+                <ng-container matColumnDef="isr">
+                  <th mat-header-cell *matHeaderCellDef>ISR</th>
+                  <td mat-cell *matCellDef="let p" [class.peligro]="p.subReplicada">{{ p.enSincronia.join(', ') }}</td>
+                </ng-container>
+                <ng-container matColumnDef="offsets">
+                  <th mat-header-cell *matHeaderCellDef>Offsets</th>
+                  <td mat-cell *matCellDef="let p">{{ p.offsetInicio }} → {{ p.offsetFin }}</td>
+                </ng-container>
+                <ng-container matColumnDef="mensajes">
+                  <th mat-header-cell *matHeaderCellDef>Mensajes</th>
+                  <td mat-cell *matCellDef="let p">{{ p.mensajes | number }}</td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="columnasParticiones"></tr>
+                <tr mat-row *matRowDef="let fila; columns: columnasParticiones"></tr>
+              </table>
+            </div>
+
+            <div class="formulario">
+              <mat-form-field appearance="outline">
+                <mat-label>Nueva retención (días)</mat-label>
+                <input matInput type="number" [formControl]="diasRetencion" min="0.01" />
+              </mat-form-field>
+              <button mat-stroked-button type="button" (click)="cambiarRetencion()" [disabled]="!diasRetencion.value || trabajando()">
+                <mat-icon>schedule</mat-icon>
+                Cambiar retención
+              </button>
+              <mat-form-field appearance="outline">
+                <mat-label>Total de particiones</mat-label>
+                <input matInput type="number" [formControl]="totalParticiones" [min]="t.particiones.length + 1" />
+              </mat-form-field>
+              <button mat-stroked-button type="button" (click)="aumentarParticiones()"
+                      [disabled]="!totalParticiones.value || totalParticiones.value <= t.particiones.length || trabajando()">
+                <mat-icon>call_split</mat-icon>
+                Aumentar
+              </button>
+              @if (!t.protegido) {
+                <button mat-button type="button" class="peligro" (click)="borrar()" [disabled]="trabajando()">
+                  <mat-icon>delete</mat-icon>
+                  Borrar tópico
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </mat-tab>
+
+    <!-- ======================= KAFKA: CONSUMER GROUPS ======================= -->
+    <mat-tab label="Kafka · consumer groups">
+      <div class="rejilla">
+        <div class="tarjeta bloque">
+          <h2 class="tarjeta-titulo">Consumer groups</h2>
+          <ul class="lista-grupos">
+            @for (g of grupos(); track g.grupo) {
+              <li>
+                <button mat-button type="button" class="enlace" (click)="verGrupo(g.grupo)">{{ g.grupo }}</button>
+                <span class="etiqueta" [class.etiqueta--activo]="g.estado === 'STABLE'"
+                      [class.etiqueta--aviso]="g.estado !== 'STABLE' && g.estado !== 'EMPTY'">{{ g.estado }}</span>
+              </li>
+            } @empty {
+              <li class="texto-suave">No hay consumer groups.</li>
+            }
+          </ul>
+        </div>
+
+        @if (grupo(); as g) {
+          <div class="tarjeta bloque">
+            <h2 class="tarjeta-titulo">
+              {{ g.grupo }}
+              <span class="etiqueta" [class.etiqueta--peligro]="g.lagTotal > 0" [class.etiqueta--activo]="g.lagTotal === 0">
+                lag {{ g.lagTotal | number }}
+              </span>
+            </h2>
+            <p class="texto-suave">
+              Estado {{ g.estado }} · {{ g.miembros.length }} consumidor(es) · asignador {{ g.asignador || '—' }}
+              · coordinador broker {{ g.coordinador ?? '—' }}
+            </p>
+            @for (m of g.miembros; track m.consumidor) {
+              <p class="miembro"><mat-icon inline>memory</mat-icon> {{ m.cliente }} ({{ m.host }}): {{ m.particiones.join(', ') }}</p>
+            }
+            <div class="contenedor-tabla">
+              <table mat-table [dataSource]="g.offsets" class="compacta">
+                <ng-container matColumnDef="topico">
+                  <th mat-header-cell *matHeaderCellDef>Tópico</th>
+                  <td mat-cell *matCellDef="let o">{{ o.topico }}</td>
+                </ng-container>
+                <ng-container matColumnDef="particion">
+                  <th mat-header-cell *matHeaderCellDef>#</th>
+                  <td mat-cell *matCellDef="let o">{{ o.particion }}</td>
+                </ng-container>
+                <ng-container matColumnDef="confirmado">
+                  <th mat-header-cell *matHeaderCellDef>Confirmado</th>
+                  <td mat-cell *matCellDef="let o">{{ o.offsetConfirmado ?? '—' }}</td>
+                </ng-container>
+                <ng-container matColumnDef="fin">
+                  <th mat-header-cell *matHeaderCellDef>Fin</th>
+                  <td mat-cell *matCellDef="let o">{{ o.offsetFin }}</td>
+                </ng-container>
+                <ng-container matColumnDef="lag">
+                  <th mat-header-cell *matHeaderCellDef>Lag</th>
+                  <td mat-cell *matCellDef="let o" [class.peligro]="(o.lag ?? 0) > 0">{{ o.lag ?? '—' }}</td>
+                </ng-container>
+                <ng-container matColumnDef="consumidor">
+                  <th mat-header-cell *matHeaderCellDef>Consumidor</th>
+                  <td mat-cell *matCellDef="let o" class="texto-suave">{{ o.consumidor ? (o.consumidor | slice: 0 : 24) : 'sin asignar' }}</td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="columnasOffsets"></tr>
+                <tr mat-row *matRowDef="let fila; columns: columnasOffsets"></tr>
+              </table>
+            </div>
+            @for (topico of topicosDelGrupo(); track topico) {
+              <div class="formulario">
+                <span>{{ topico }}</span>
+                <button mat-stroked-button type="button" (click)="moverOffsets(topico, 'INICIO')"
+                        [disabled]="!grupoDetenido() || trabajando()"
+                        [matTooltip]="grupoDetenido() ? '' : 'Detén los consumidores del grupo para mover sus offsets'">
+                  <mat-icon>replay</mat-icon>
+                  Reprocesar desde el inicio
+                </button>
+                <button mat-stroked-button type="button" (click)="moverOffsets(topico, 'FIN')"
+                        [disabled]="!grupoDetenido() || trabajando()">
+                  <mat-icon>skip_next</mat-icon>
+                  Saltar pendientes
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </mat-tab>
+
+    <!-- ======================= RABBITMQ ======================= -->
+    <mat-tab label="RabbitMQ · colas">
+      @if (errorRabbit()) {
+        <div class="mensaje mensaje--error" role="alert"><mat-icon>error_outline</mat-icon>{{ errorRabbit() }}</div>
+      }
+      <div class="tarjeta bloque">
+        <h2 class="tarjeta-titulo">Colas del sistema y sus DLQ</h2>
+        <div class="contenedor-tabla">
+          <table mat-table [dataSource]="colas()">
+            <ng-container matColumnDef="nombre">
+              <th mat-header-cell *matHeaderCellDef>Cola</th>
+              <td mat-cell *matCellDef="let c">
+                {{ c.nombre }}
+                @if (!c.existe) {
+                  <span class="etiqueta etiqueta--peligro">no existe</span>
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="servicio">
+              <th mat-header-cell *matHeaderCellDef>Servicio</th>
+              <td mat-cell *matCellDef="let c" class="texto-suave">{{ c.servicio }}</td>
+            </ng-container>
+            <ng-container matColumnDef="mensajes">
+              <th mat-header-cell *matHeaderCellDef>Pendientes</th>
+              <td mat-cell *matCellDef="let c">{{ c.mensajes }}</td>
+            </ng-container>
+            <ng-container matColumnDef="consumidores">
+              <th mat-header-cell *matHeaderCellDef>Consumidores</th>
+              <td mat-cell *matCellDef="let c" [class.peligro]="c.existe && c.consumidores === 0">{{ c.consumidores }}</td>
+            </ng-container>
+            <ng-container matColumnDef="muertos">
+              <th mat-header-cell *matHeaderCellDef>En la DLQ</th>
+              <td mat-cell *matCellDef="let c" [class.peligro]="c.mensajesMuertos > 0">{{ c.mensajesMuertos }}</td>
+            </ng-container>
+            <ng-container matColumnDef="acciones">
+              <th mat-header-cell *matHeaderCellDef class="derecha">DLQ</th>
+              <td mat-cell *matCellDef="let c" class="derecha">
+                @if (c.mensajesMuertos > 0) {
+                  <button mat-button type="button" (click)="verMuertos(c)">Ver</button>
+                  <button mat-button type="button" (click)="reprocesar(c)" [disabled]="trabajando()">Reprocesar</button>
+                  <button mat-button type="button" class="peligro" (click)="vaciar(c)" [disabled]="trabajando()">Vaciar</button>
+                } @else {
+                  <span class="texto-suave">—</span>
+                }
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columnasColas"></tr>
+            <tr mat-row *matRowDef="let fila; columns: columnasColas"></tr>
+          </table>
+        </div>
+      </div>
+
+      @if (muertos(); as m) {
+        <div class="tarjeta bloque">
+          <h2 class="tarjeta-titulo">{{ m.cola }}: primeros {{ m.mensajes.length }} mensajes</h2>
+          @for (msg of m.mensajes; track msg.posicion) {
+            <article class="muerto">
+              <p>
+                <b>#{{ msg.posicion }}</b> · de {{ msg.colaOriginal ?? '—' }} · {{ msg.motivo ?? 'sin motivo' }}
+                · murió {{ msg.veces }} vez(ces) · reprocesado {{ msg.reprocesos }}
+              </p>
+              <pre>{{ msg.cuerpo }}</pre>
+            </article>
+          }
+        </div>
+      }
+    </mat-tab>
+  </mat-tab-group>
+</section>
