@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -9,6 +10,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
+import { EnVivoService } from '../../../core/http/en-vivo.service';
 import { CatalogoService } from '../../catalog/catalogo.service';
 import { Servicio } from '../../catalog/catalogo.models';
 import {
@@ -45,6 +47,8 @@ export class MisOrdenes implements OnInit {
   private readonly catalogo = inject(CatalogoService);
   private readonly aviso = inject(MatSnackBar);
   private readonly dialogo = inject(MatDialog);
+  private readonly enVivo = inject(EnVivoService);
+  private readonly destruir = inject(DestroyRef);
 
   protected readonly nombreEstado: Record<string, string | undefined> = NOMBRE_ESTADO;
   protected readonly pasoDelTecnico = pasoDelTecnico;
@@ -68,6 +72,14 @@ export class MisOrdenes implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    // El supervisor puede reasignarle o quitarle una orden mientras esta en
+    // terreno: la lista se refresca sola, sin apretar Actualizar.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => {
+      if (this.cambiando() === null) this.cargar();
+    });
+    this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => {
+      if (this.cambiando() === null) this.cargar();
+    });
   }
 
   protected cargar(): void {

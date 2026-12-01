@@ -109,6 +109,11 @@ export class OrdenDetalle implements OnInit {
       .subscribe(() => {
         if (!this.trabajando()) this.cargar();
       });
+    // Sin canal en vivo (API Gateway no deja pasar SSE), se recarga sola cada
+    // pocos segundos para no depender del boton Actualizar.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => {
+      if (!this.trabajando()) this.cargar();
+    });
   }
 
   protected cargar(): void {

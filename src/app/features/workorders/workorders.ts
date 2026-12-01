@@ -139,6 +139,9 @@ export class Workorders implements OnInit {
       if (!existe && evento.estadoNuevo !== 'CREADA') return;
       this.refrescarOrden(evento.ordenId);
     });
+    // Sin canal en vivo (API Gateway no deja pasar SSE), la lista se refresca
+    // sola cada pocos segundos para no depender del boton Actualizar.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar());
   }
 
   private readonly destruir = inject(DestroyRef);

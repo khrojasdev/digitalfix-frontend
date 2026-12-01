@@ -140,6 +140,8 @@ export class Dashboard implements OnInit {
       if (soloCliente) this.aviso.open(`Tu orden: ${describir(evento)}.`, 'Cerrar', { duration: 6000 });
     });
     actividad$.pipe(debounceTime(1500)).subscribe(() => this.recargarOrdenes());
+    // Sin canal en vivo (API Gateway no deja pasar SSE), se recargan solas.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.recargarOrdenes());
   }
 
   private recargarOrdenes(): void {
