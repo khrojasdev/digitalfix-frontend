@@ -42,7 +42,7 @@ interface EventoSse {
 }
 
 /** Cada cuanto se refrescan las pantallas cuando no hay canal en vivo. */
-const MS_RESPALDO = 5000;
+export const MS_RESPALDO = 3000;
 
 /**
  * Canal en vivo del BFF (GET /api/stream/panel, Server-Sent Events).

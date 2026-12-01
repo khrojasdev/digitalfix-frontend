@@ -29,10 +29,13 @@
     .punto { background: var(--df-exito); animation: latir 2s infinite; }
   }
 
+  // Sin canal el panel igual se esta refrescando solo: el punto late, como
+  // en "En vivo", porque la pantalla si se esta actualizando.
   &--reconectando,
+  &--desconectado,
   &--conectando {
     color: var(--df-aviso);
-    .punto { background: var(--df-aviso); }
+    .punto { background: var(--df-aviso); animation: latir 2s infinite; }
   }
 }
 
@@ -152,5 +155,5 @@ h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .conexion--conectado .punto { animation: none; }
+  .conexion .punto { animation: none; }
 }
