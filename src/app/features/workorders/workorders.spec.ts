@@ -128,7 +128,7 @@ describe('Workorders', () => {
     expect(c.transiciones['CREADA']).toEqual(['CANCELADA']);
     expect(c.transiciones['ASIGNADA']).toEqual(['EN_DESPLAZAMIENTO', 'CANCELADA']);
     expect(c.transiciones['EN_DESPLAZAMIENTO']).toEqual(['EN_EJECUCION', 'CANCELADA']);
-    expect(c.transiciones['EN_EJECUCION']).toEqual(['CERRADA']);
+    expect(c.transiciones['EN_EJECUCION']).toEqual(['CERRADA', 'CANCELADA']);
   });
 
   it('si la orden sale del filtro y la página queda vacía, vuelve a una con filas', async () => {

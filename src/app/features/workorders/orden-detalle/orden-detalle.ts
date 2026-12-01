@@ -28,6 +28,7 @@ import {
   esReasignacion,
   mensajeOrdenes,
   pasoDelTecnico,
+  tecnicoPuedeCancelar,
 } from '../ordenes.service';
 import { DatosLiberacion, LiberarOrdenDialog } from '../liberar-orden.dialog';
 import { EnVivoService } from '../../../core/http/en-vivo.service';
@@ -84,6 +85,10 @@ export class OrdenDetalle implements OnInit {
   protected readonly puedeLiberar = computed(() => {
     const o = this.orden();
     return !!o && admiteLiberacion(o.estado);
+  });
+  protected readonly puedeCancelarPorEmergencia = computed(() => {
+    const o = this.orden();
+    return !!o && tecnicoPuedeCancelar(o.estado);
   });
   protected readonly pasoTecnico = computed(() => {
     const o = this.orden();
@@ -169,6 +174,31 @@ export class OrdenDetalle implements OnInit {
         destino: 'CANCELADA',
         accion: 'Cancelar mi orden',
         ayuda: 'Si quieres, cuéntanos por qué. Si ya se le había reservado material, vuelve al stock.',
+      },
+      autoFocus: 'first-tabbable',
+    });
+    ref.afterClosed().subscribe((confirmado) => {
+      if (confirmado) this.cambiarEstadoDirecto('CANCELADA', confirmado.comentario);
+    });
+  }
+
+  /**
+   * Emergencia en terreno: el tecnico a cargo cancela la orden con motivo
+   * obligatorio. Si el trabajo se puede hacer pero no por el, lo correcto es
+   * liberarla con "No puedo seguir".
+   */
+  protected cancelarPorEmergencia(): void {
+    const o = this.orden();
+    if (!o) return;
+    const ref = this.dialogo.open<CambioEstadoDialog, DatosCambioEstado, CambioConfirmado>(CambioEstadoDialog, {
+      data: {
+        ordenId: o.id,
+        destino: 'CANCELADA',
+        accion: 'Cancelar la orden',
+        ayuda:
+          'Úsalo solo si el trabajo ya no se puede hacer. El cliente y el supervisor reciben el aviso, ' +
+          'el motivo queda en la auditoría y los repuestos reservados vuelven al stock.',
+        motivoObligatorio: true,
       },
       autoFocus: 'first-tabbable',
     });

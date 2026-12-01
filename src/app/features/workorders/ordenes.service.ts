@@ -112,7 +112,7 @@ export const TRANSICIONES: Record<EstadoOrden, EstadoOrden[]> = {
   CREADA: ['CANCELADA'],
   ASIGNADA: ['EN_DESPLAZAMIENTO', 'CANCELADA'],
   EN_DESPLAZAMIENTO: ['EN_EJECUCION', 'CANCELADA'],
-  EN_EJECUCION: ['CERRADA'],
+  EN_EJECUCION: ['CERRADA', 'CANCELADA'],
   POR_REASIGNAR: ['CANCELADA'],
   CERRADA: [],
   CANCELADA: [],
@@ -165,6 +165,15 @@ export function esReasignacion(estado: EstadoOrden): boolean {
 /** El tecnico a cargo (o el supervisor) puede liberarla si no puede seguir. */
 export function admiteLiberacion(estado: EstadoOrden): boolean {
   return estado === 'ASIGNADA' || estado === 'EN_DESPLAZAMIENTO' || estado === 'EN_EJECUCION';
+}
+
+/**
+ * El tecnico a cargo cancela su orden por una emergencia en terreno, siempre
+ * con motivo. Si el trabajo se puede hacer pero no por el, lo correcto es
+ * liberarla para que la tome otro.
+ */
+export function tecnicoPuedeCancelar(estado: EstadoOrden): boolean {
+  return admiteLiberacion(estado);
 }
 
 /** El cliente cancela su orden solo mientras nadie va en camino. */

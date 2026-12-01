@@ -20,6 +20,7 @@ import {
   esConflictoDeVersion,
   mensajeOrdenes,
   pasoDelTecnico,
+  tecnicoPuedeCancelar,
 } from '../ordenes.service';
 import { DatosLiberacion, LiberarOrdenDialog } from '../liberar-orden.dialog';
 import { Tecnico } from '../tecnicos/tecnicos.service';
@@ -48,6 +49,7 @@ export class MisOrdenes implements OnInit {
   protected readonly nombreEstado: Record<string, string | undefined> = NOMBRE_ESTADO;
   protected readonly pasoDelTecnico = pasoDelTecnico;
   protected readonly admiteLiberacion = admiteLiberacion;
+  protected readonly tecnicoPuedeCancelar = tecnicoPuedeCancelar;
 
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -121,6 +123,45 @@ export class MisOrdenes implements OnInit {
         this.cambiando.set(null);
         this.aviso.open(mensajeOrdenes(e, 'actualizar la orden'), 'Cerrar', { duration: 5000 });
         // La reasignaron o la cambio el supervisor: se recarga para ver como quedo.
+        if (esConflictoDeVersion(e) || (e as { status?: number })?.status === 403) this.cargar();
+      },
+    });
+  }
+
+  /**
+   * Emergencia en terreno: el trabajo ya no se puede hacer y la orden se
+   * cancela con motivo obligatorio. Si el trabajo si se puede hacer pero no
+   * por el, lo correcto es liberarla (boton "No puedo seguir").
+   */
+  protected cancelarPorEmergencia(orden: Orden): void {
+    const ref = this.dialogo.open<CambioEstadoDialog, DatosCambioEstado, CambioConfirmado>(CambioEstadoDialog, {
+      data: {
+        ordenId: orden.id,
+        destino: 'CANCELADA',
+        accion: 'Cancelar la orden',
+        ayuda:
+          'Úsalo solo si el trabajo ya no se puede hacer. El cliente y el supervisor reciben el aviso, ' +
+          'el motivo queda en la auditoría y los repuestos reservados vuelven al stock.',
+        motivoObligatorio: true,
+      },
+      autoFocus: 'first-tabbable',
+    });
+    ref.afterClosed().subscribe((confirmado) => {
+      if (confirmado) this.cancelar(orden, confirmado.comentario);
+    });
+  }
+
+  private cancelar(orden: Orden, motivo: string | null): void {
+    this.cambiando.set(orden.id);
+    this.service.cambiarEstado(orden.id, 'CANCELADA', motivo, orden.version).subscribe({
+      next: (actualizada) => {
+        this.ordenes.update((lista) => lista.map((o) => (o.id === actualizada.id ? actualizada : o)));
+        this.cambiando.set(null);
+        this.aviso.open(`Orden #${orden.id} cancelada. El supervisor ya fue avisado.`, 'Cerrar', { duration: 5000 });
+      },
+      error: (e: unknown) => {
+        this.cambiando.set(null);
+        this.aviso.open(mensajeOrdenes(e, 'cancelar la orden'), 'Cerrar', { duration: 5000 });
         if (esConflictoDeVersion(e) || (e as { status?: number })?.status === 403) this.cargar();
       },
     });

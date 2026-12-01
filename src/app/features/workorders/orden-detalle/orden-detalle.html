@@ -88,6 +88,14 @@
                 No puedo seguir
               </button>
             }
+            @if (puedeCancelarPorEmergencia()) {
+              <button mat-button type="button" class="liberar" (click)="cancelarPorEmergencia()"
+                      [disabled]="trabajando()"
+                      matTooltip="El trabajo ya no se puede hacer: cancela la orden con el motivo">
+                <mat-icon>cancel</mat-icon>
+                Cancelar por emergencia
+              </button>
+            }
           } @else if ((esCliente$ | async) && clientePuedeCancelar(o.estado)) {
             <button mat-stroked-button type="button" (click)="cancelarComoCliente()" [disabled]="trabajando()">
               <mat-icon>cancel</mat-icon>

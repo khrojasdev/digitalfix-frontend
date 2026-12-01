@@ -101,6 +101,13 @@
             No puedo seguir
           </button>
         }
+        @if (tecnicoPuedeCancelar(o.estado)) {
+          <button mat-button type="button" class="orden-cancelar" (click)="cancelarPorEmergencia(o)"
+                  [disabled]="cambiando() === o.id">
+            <mat-icon>cancel</mat-icon>
+            Cancelar por emergencia
+          </button>
+        }
         <a mat-button class="orden-historial" [routerLink]="['/workorders', o.id]">
           <mat-icon>history</mat-icon>
           Historial y comentarios

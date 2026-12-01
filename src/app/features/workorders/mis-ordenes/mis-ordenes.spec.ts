@@ -83,6 +83,25 @@ describe('MisOrdenes', () => {
     expect(c.pendientes().map((o: any) => o.id)).toEqual([10]);
   });
 
+  it('ofrece cancelar por emergencia mientras la orden esté a su cargo', () => {
+    cargar();
+    expect(texto()).toContain('Cancelar por emergencia');
+    const c = fixture.componentInstance as any;
+    expect(c.tecnicoPuedeCancelar('EN_EJECUCION')).toBe(true);
+    expect(c.tecnicoPuedeCancelar('CERRADA')).toBe(false);
+  });
+
+  it('la cancelación de emergencia manda el motivo y saca la orden de pendientes', () => {
+    cargar();
+    const c = fixture.componentInstance as any;
+    c.cancelar(ORDENES[1], 'Fuga de gas en el edificio');
+    const put = http.expectOne(`${base}/api/workorders/11/status`);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ status: 'CANCELADA', comentario: 'Fuga de gas en el edificio' });
+    put.flush({ ...ORDENES[1], estado: 'CANCELADA' });
+    expect(c.pendientes().map((o: any) => o.id)).toEqual([10]);
+  });
+
   it('sin ficha de técnico explica qué pedirle al supervisor', () => {
     fixture.detectChanges();
     http.expectOne(`${base}/api/workorders/mias`).flush(
