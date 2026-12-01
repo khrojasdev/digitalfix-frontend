@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { MisOrdenes } from './mis-ordenes';
 import { environment } from '../../../../environments/environment';
+import { enVivoDePrueba } from '../../../../testing/en-vivo-doble';
 
 const TECNICO = { id: 4, nombre: 'Pedro Soto', email: 'pedro@digitalfix.cl', telefono: null, especialidad: 'Tableros', activo: true, fechaCreacion: '', cuentaVinculada: true };
 const ORDENES = [
@@ -22,7 +23,7 @@ describe('MisOrdenes', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [MisOrdenes],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), enVivoDePrueba().proveedor],
     }).compileComponents();
     fixture = TestBed.createComponent(MisOrdenes);
     http = TestBed.inject(HttpTestingController);
