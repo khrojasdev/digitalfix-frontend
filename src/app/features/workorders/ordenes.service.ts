@@ -5,7 +5,14 @@ import { Observable } from 'rxjs';
 import { ApiService } from '../../core/http/api.service';
 import type { Tecnico } from './tecnicos/tecnicos.service';
 
-export type EstadoOrden = 'CREADA' | 'ASIGNADA' | 'EN_DESPLAZAMIENTO' | 'EN_EJECUCION' | 'CERRADA' | 'CANCELADA';
+export type EstadoOrden =
+  | 'CREADA'
+  | 'ASIGNADA'
+  | 'EN_DESPLAZAMIENTO'
+  | 'EN_EJECUCION'
+  | 'POR_REASIGNAR'
+  | 'CERRADA'
+  | 'CANCELADA';
 
 export interface Orden {
   id: number;
@@ -18,6 +25,11 @@ export interface Orden {
   fechaActualizacion: string | null;
   tecnicoId?: number | null;
   creadorId?: string | null;
+  /**
+   * Version de la orden. Se devuelve al cambiarla: si otra persona la
+   * modifico entretanto, el backend responde 409 en vez de pisar su cambio.
+   */
+  version?: number | null;
 }
 
 /** Un paso del historial de la orden (creacion, asignacion o cambio de estado). */
@@ -48,7 +60,15 @@ export interface NuevaOrden {
 }
 
 /** Ciclo de vida del caso, en orden. */
-export const ESTADOS: EstadoOrden[] = ['CREADA', 'ASIGNADA', 'EN_DESPLAZAMIENTO', 'EN_EJECUCION', 'CERRADA', 'CANCELADA'];
+export const ESTADOS: EstadoOrden[] = [
+  'CREADA',
+  'ASIGNADA',
+  'EN_DESPLAZAMIENTO',
+  'EN_EJECUCION',
+  'POR_REASIGNAR',
+  'CERRADA',
+  'CANCELADA',
+];
 
 /** Nombre legible de cada estado. */
 export const NOMBRE_ESTADO: Record<EstadoOrden, string> = {
@@ -56,6 +76,7 @@ export const NOMBRE_ESTADO: Record<EstadoOrden, string> = {
   ASIGNADA: 'Asignada',
   EN_DESPLAZAMIENTO: 'En desplazamiento',
   EN_EJECUCION: 'En ejecución',
+  POR_REASIGNAR: 'Por reasignar',
   CERRADA: 'Cerrada',
   CANCELADA: 'Cancelada',
 };
@@ -84,18 +105,26 @@ export const TIPOS_DE_EVENTO: string[] = [
 
 /**
  * Cambios de estado que ofrece el menu, igual que los valida el backend.
- * ASIGNADA no esta: se logra asignando un tecnico (boton aparte).
+ * ASIGNADA no esta: se logra asignando un tecnico (boton aparte). Tampoco
+ * POR_REASIGNAR: se llega liberando la orden, con un motivo.
  */
 export const TRANSICIONES: Record<EstadoOrden, EstadoOrden[]> = {
   CREADA: ['CANCELADA'],
   ASIGNADA: ['EN_DESPLAZAMIENTO', 'CANCELADA'],
   EN_DESPLAZAMIENTO: ['EN_EJECUCION', 'CANCELADA'],
-  EN_EJECUCION: ['CERRADA'],
+  EN_EJECUCION: ['CERRADA', 'CANCELADA'],
+  POR_REASIGNAR: ['CANCELADA'],
   CERRADA: [],
   CANCELADA: [],
 };
 
-export const ESTADOS_ABIERTOS: EstadoOrden[] = ['CREADA', 'ASIGNADA', 'EN_DESPLAZAMIENTO', 'EN_EJECUCION'];
+export const ESTADOS_ABIERTOS: EstadoOrden[] = [
+  'CREADA',
+  'ASIGNADA',
+  'EN_DESPLAZAMIENTO',
+  'EN_EJECUCION',
+  'POR_REASIGNAR',
+];
 
 /**
  * El siguiente paso que marca el TECNICO en terreno, con el texto del boton.
@@ -114,9 +143,42 @@ export function pasoDelTecnico(estado: EstadoOrden): { destino: EstadoOrden; acc
   }
 }
 
-/** Se puede asignar (o reasignar) tecnico mientras la orden no sale a terreno. */
+/**
+ * Se puede asignar o reasignar tecnico mientras no este trabajando: tambien
+ * con el tecnico en camino (por ejemplo, si avisa que no llega) y cuando la
+ * orden quedo POR_REASIGNAR. Con la orden EN_EJECUCION primero hay que liberarla.
+ */
 export function admiteAsignacion(estado: EstadoOrden): boolean {
-  return estado === 'CREADA' || estado === 'ASIGNADA';
+  return (
+    estado === 'CREADA' ||
+    estado === 'ASIGNADA' ||
+    estado === 'EN_DESPLAZAMIENTO' ||
+    estado === 'POR_REASIGNAR'
+  );
+}
+
+/** Ya tiene tecnico: reasignar en vez de asignar. */
+export function esReasignacion(estado: EstadoOrden): boolean {
+  return estado === 'ASIGNADA' || estado === 'EN_DESPLAZAMIENTO';
+}
+
+/** El tecnico a cargo (o el supervisor) puede liberarla si no puede seguir. */
+export function admiteLiberacion(estado: EstadoOrden): boolean {
+  return estado === 'ASIGNADA' || estado === 'EN_DESPLAZAMIENTO' || estado === 'EN_EJECUCION';
+}
+
+/**
+ * El tecnico a cargo cancela su orden por una emergencia en terreno, siempre
+ * con motivo. Si el trabajo se puede hacer pero no por el, lo correcto es
+ * liberarla para que la tome otro.
+ */
+export function tecnicoPuedeCancelar(estado: EstadoOrden): boolean {
+  return admiteLiberacion(estado);
+}
+
+/** El cliente cancela su orden solo mientras nadie va en camino. */
+export function clientePuedeCancelar(estado: EstadoOrden): boolean {
+  return estado === 'CREADA' || estado === 'ASIGNADA' || estado === 'POR_REASIGNAR';
 }
 
 /**
@@ -135,11 +197,31 @@ export class OrdenesService {
     return this.api.post<Orden>('api/workorders', orden);
   }
 
-  /** PUT /api/workorders/{id}/status con {status}, como pide el caso. */
-  cambiarEstado(id: number, nuevoEstado: EstadoOrden, comentario?: string | null): Observable<Orden> {
-    // El comentario es opcional y queda en el historial de la orden.
+  /**
+   * PUT /api/workorders/{id}/status con {status}, como pide el caso. El
+   * comentario es opcional y queda en el historial; la version, si se pasa,
+   * hace que el backend rechace el cambio (409) si la orden cambio entretanto.
+   */
+  cambiarEstado(
+    id: number,
+    nuevoEstado: EstadoOrden,
+    comentario?: string | null,
+    version?: number | null,
+  ): Observable<Orden> {
     const nota = comentario?.trim();
-    return this.api.put<Orden>(`api/workorders/${id}/status`, nota ? { status: nuevoEstado, comentario: nota } : { status: nuevoEstado });
+    return this.api.put<Orden>(`api/workorders/${id}/status`, {
+      status: nuevoEstado,
+      ...(nota ? { comentario: nota } : {}),
+      ...(version != null ? { version } : {}),
+    });
+  }
+
+  /** El tecnico no puede seguir: la orden queda POR_REASIGNAR con el motivo. */
+  liberar(id: number, motivo: string, version?: number | null): Observable<Orden> {
+    return this.api.put<Orden>(`api/workorders/${id}/liberacion`, {
+      motivo: motivo.trim(),
+      ...(version != null ? { version } : {}),
+    });
   }
 
   /** La orden con su historial de estados y comentarios. */
@@ -152,25 +234,44 @@ export class OrdenesService {
     return this.api.get<MisOrdenes>('api/workorders/mias');
   }
 
-  /** El supervisor asigna un tecnico: la orden pasa a ASIGNADA. */
-  asignarTecnico(id: number, tecnicoId: number, comentario?: string | null): Observable<Orden> {
+  /** El supervisor asigna (o reasigna) un tecnico: la orden pasa a ASIGNADA. */
+  asignarTecnico(
+    id: number,
+    tecnicoId: number,
+    comentario?: string | null,
+    version?: number | null,
+  ): Observable<Orden> {
     const nota = comentario?.trim();
-    return this.api.put<Orden>(`api/workorders/${id}/asignacion`, nota ? { tecnicoId, comentario: nota } : { tecnicoId });
+    return this.api.put<Orden>(`api/workorders/${id}/asignacion`, {
+      tecnicoId,
+      ...(nota ? { comentario: nota } : {}),
+      ...(version != null ? { version } : {}),
+    });
   }
 }
 
 /** Mensaje para la persona a partir de un error del servicio de ordenes. */
 export function mensajeOrdenes(error: unknown, accion: string): string {
   if (error instanceof HttpErrorResponse) {
-    const cuerpo = error.error as { mensaje?: string; message?: string } | null;
+    const cuerpo = error.error as { mensaje?: string; message?: string; codigo?: string } | null;
     const detalle = (cuerpo?.mensaje ?? cuerpo?.message ?? '').trim();
     if (error.status === 0) return 'No hay conexión con el servidor.';
     if (error.status === 400) return detalle || 'Los datos de la orden no son válidos.';
     if (error.status === 403) return detalle || 'Tu rol no permite esta acción.';
     if (error.status === 404) return detalle || 'La orden no existe en tu empresa.';
+    if (error.status === 409 && esConflictoDeVersion(error)) {
+      return detalle || 'Otra persona modificó esta orden mientras la revisabas. Se actualizó con sus datos.';
+    }
     if (error.status === 409) return detalle || 'El cambio no es válido para el estado actual de la orden.';
     if (error.status === 503) return 'El servicio de órdenes no está disponible en este momento.';
     if (detalle) return detalle;
   }
   return `No se pudo ${accion}.`;
+}
+
+/** 409 porque la orden cambio mientras la persona la tenia abierta (no por una regla de negocio). */
+export function esConflictoDeVersion(error: unknown): boolean {
+  if (!(error instanceof HttpErrorResponse) || error.status !== 409) return false;
+  const codigo = (error.error as { codigo?: string } | null)?.codigo;
+  return codigo === 'MODIFICADA_POR_OTRO' || (codigo === 'CONFLICTO' && /cambio mientras/i.test(error.error?.mensaje ?? ''));
 }

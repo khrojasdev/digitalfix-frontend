@@ -100,6 +100,13 @@ export const routes: Routes = [
           import('./features/notificaciones/notificaciones').then((m) => m.Notificaciones),
       },
       {
+        // Administracion de Kafka y RabbitMQ: solo ADMIN (el BFF lo exige igual).
+        path: 'admin/mensajeria',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/mensajeria/mensajeria').then((m) => m.Mensajeria),
+      },
+      {
         path: 'acceso-denegado',
         loadComponent: () =>
           import('./features/auth/access-denied/access-denied.component').then(

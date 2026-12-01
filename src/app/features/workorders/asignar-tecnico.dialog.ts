@@ -9,7 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 
-import { Orden, OrdenesService, mensajeOrdenes } from './ordenes.service';
+import { Orden, OrdenesService, esReasignacion, mensajeOrdenes } from './ordenes.service';
 import { Tecnico, TecnicosService, mensajeTecnicos } from './tecnicos/tecnicos.service';
 
 export interface DatosAsignacion {
@@ -42,7 +42,13 @@ export interface DatosAsignacion {
     <mat-dialog-content>
       <p class="texto-suave ayuda">
         {{ datos.servicio }}.
-        @if (reasignando) {
+        @if (datos.orden.estado === 'EN_DESPLAZAMIENTO') {
+          <b>{{ datos.orden.asignadoA }}</b> va en camino. Al reasignarla, la orden vuelve a <b>Asignada</b>,
+          él deja de verla y el nuevo técnico recibe el ticket de despacho. No se vuelve a descontar stock.
+        } @else if (datos.orden.estado === 'POR_REASIGNAR') {
+          El técnico anterior la liberó (el motivo está en el historial). El nuevo técnico recibe el ticket
+          de despacho; el stock ya se descontó en la primera asignación.
+        } @else if (reasignando) {
           Hoy la atiende <b>{{ datos.orden.asignadoA }}</b>; el nuevo técnico recibe el ticket de despacho.
         } @else {
           La orden pasa a <b>Asignada</b>, se descuentan los repuestos del servicio y el técnico recibe el ticket de despacho.
@@ -101,7 +107,7 @@ export class AsignarTecnicoDialog implements OnInit {
   private readonly ordenes = inject(OrdenesService);
   private readonly tecnicos = inject(TecnicosService);
 
-  protected readonly reasignando = this.datos.orden.estado === 'ASIGNADA';
+  protected readonly reasignando = esReasignacion(this.datos.orden.estado) || this.datos.orden.estado === 'POR_REASIGNAR';
   protected readonly tecnico = new FormControl<number | null>(null, Validators.required);
   protected readonly comentario = new FormControl<string>('', { nonNullable: true, validators: Validators.maxLength(500) });
 
@@ -136,7 +142,7 @@ export class AsignarTecnicoDialog implements OnInit {
     if (id == null) return;
     this.guardando.set(true);
     this.error.set(null);
-    this.ordenes.asignarTecnico(this.datos.orden.id, id, this.comentario.value).subscribe({
+    this.ordenes.asignarTecnico(this.datos.orden.id, id, this.comentario.value, this.datos.orden.version).subscribe({
       next: (orden) => this.ref.close(orden),
       error: (e: unknown) => {
         this.error.set(mensajeOrdenes(e, 'asignar el técnico'));

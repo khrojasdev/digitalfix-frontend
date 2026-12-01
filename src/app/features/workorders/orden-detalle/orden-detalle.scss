@@ -85,3 +85,18 @@
   background: color-mix(in srgb, var(--df-texto) 5%, transparent);
   white-space: pre-wrap;
 }
+
+.liberar {
+  color: var(--df-peligro);
+}
+
+.aviso-reasignar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--df-radio-chico);
+  background: var(--df-peligro-suave);
+  color: var(--df-texto);
+}

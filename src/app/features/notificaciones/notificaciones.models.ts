@@ -19,3 +19,15 @@ export interface AvisoStock {
   empresaId: number;
   fechaAviso: string;
 }
+
+/** Aviso al supervisor por una alerta de SLA (Kafka: report -> notify). */
+export interface AvisoSla {
+  ordenId: number;
+  tipo: string;
+  severidad: 'MEDIA' | 'ALTA' | string;
+  activa: boolean;
+  mensaje: string;
+  empresaId: number;
+  detectadaEn: string;
+  avisadoEn: string;
+}

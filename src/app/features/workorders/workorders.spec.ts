@@ -8,6 +8,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Workorders, mensajeCatalogo } from './workorders';
 import { environment } from '../../../environments/environment';
 import { cuentaDePrueba, proveedoresMsalDePrueba } from '../../../testing/msal-doble';
+import { enVivoDePrueba } from '../../../testing/en-vivo-doble';
 
 const ORDENES = [
   { id: 1, servicioId: 5, estado: 'CREADA', asignadoA: null, comentarios: 'Tablero sala 2', fechaCreacion: '2026-10-18T12:00:00', fechaActualizacion: null },
@@ -49,6 +50,7 @@ describe('Workorders', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        enVivoDePrueba().proveedor,
         ...proveedoresMsalDePrueba(cuentaDePrueba(roles)),
       ],
     }).compileComponents();
@@ -126,7 +128,7 @@ describe('Workorders', () => {
     expect(c.transiciones['CREADA']).toEqual(['CANCELADA']);
     expect(c.transiciones['ASIGNADA']).toEqual(['EN_DESPLAZAMIENTO', 'CANCELADA']);
     expect(c.transiciones['EN_DESPLAZAMIENTO']).toEqual(['EN_EJECUCION', 'CANCELADA']);
-    expect(c.transiciones['EN_EJECUCION']).toEqual(['CERRADA']);
+    expect(c.transiciones['EN_EJECUCION']).toEqual(['CERRADA', 'CANCELADA']);
   });
 
   it('si la orden sale del filtro y la página queda vacía, vuelve a una con filas', async () => {
@@ -142,13 +144,16 @@ describe('Workorders', () => {
     expect(c.pagina()).toBe(0);
   });
 
-  it('ofrece Asignar en las creadas y Reasignar en las asignadas, no en las que ya salieron', async () => {
+  it('ofrece Asignar o Reasignar hasta que el técnico empieza a trabajar', async () => {
     await configurar();
     cargar();
     const c = fixture.componentInstance as any;
     expect(c.admiteAsignacion('CREADA')).toBe(true);
     expect(c.admiteAsignacion('ASIGNADA')).toBe(true);
-    expect(c.admiteAsignacion('EN_DESPLAZAMIENTO')).toBe(false);
+    // Con el técnico en camino se puede reasignar (por ejemplo, si avisa que no llega).
+    expect(c.admiteAsignacion('EN_DESPLAZAMIENTO')).toBe(true);
+    expect(c.admiteAsignacion('POR_REASIGNAR')).toBe(true);
+    expect(c.admiteAsignacion('EN_EJECUCION')).toBe(false);
     expect(texto()).toContain('Asignar');
     expect(texto()).toContain('Sin asignar');
   });

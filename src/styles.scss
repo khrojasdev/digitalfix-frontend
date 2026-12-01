@@ -303,6 +303,8 @@ mat-card.mat-mdc-card {
 .etiqueta--CANCELADA { background: var(--df-peligro-suave); color: var(--mat-sys-on-error-container); }
 .etiqueta--CREADA { background: var(--df-info-suave); color: var(--df-info); }
 .etiqueta--ASIGNADA { background: var(--df-violeta-suave); color: var(--df-violeta); }
+/* Un tecnico la libero y espera otro: llama la atencion del supervisor. */
+.etiqueta--POR_REASIGNAR { background: var(--df-peligro-suave); color: var(--df-peligro); }
 
 /* ----------------------------------------------------------- filtros */
 

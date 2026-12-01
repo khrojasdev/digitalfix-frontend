@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { ApiService } from '../../core/http/api.service';
-import { Aviso, AvisoStock } from './notificaciones.models';
+import { Aviso, AvisoStock, AvisoSla } from './notificaciones.models';
 
 /**
  * Punto de entrada del frontend a las notificaciones.
@@ -19,6 +19,11 @@ export class NotificacionesService {
   /** Avisos de cambio de estado de ordenes, del mas nuevo al mas antiguo. */
   listarAvisos(): Observable<Aviso[]> {
     return this.api.get<Aviso[]>(NotificacionesService.AVISOS);
+  }
+
+  /** Avisos al supervisor por ordenes atrasadas o sin tecnico (alertas de SLA). */
+  listarAvisosSla(): Observable<AvisoSla[]> {
+    return this.api.get<AvisoSla[]>(`${NotificacionesService.AVISOS}/sla`);
   }
 
   /** Avisos de stock bajo minimo. */

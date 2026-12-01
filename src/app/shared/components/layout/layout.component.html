@@ -80,6 +80,13 @@
           <span>Notificaciones</span>
         </a>
       }
+
+      @if (puedeAdministrarMensajeria$ | async) {
+        <a class="item" routerLink="/admin/mensajeria" routerLinkActive="activo">
+          <mat-icon>hub</mat-icon>
+          <span>Mensajería</span>
+        </a>
+      }
     </nav>
 
     <div class="pie-lateral">

@@ -61,3 +61,8 @@
 .orden-historial {
   align-self: flex-start;
 }
+
+.orden-liberar,
+.orden-cancelar {
+  color: var(--df-peligro);
+}

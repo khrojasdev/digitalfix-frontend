@@ -178,7 +178,7 @@
                 <button mat-stroked-button type="button" class="boton-estado" (click)="asignar(o)"
                         [disabled]="cambiando() === o.id" [attr.aria-label]="'Asignar técnico a la orden ' + o.id">
                   <mat-icon>engineering</mat-icon>
-                  {{ o.estado === 'ASIGNADA' ? 'Reasignar' : 'Asignar' }}
+                  {{ esReasignacion(o.estado) || o.estado === 'POR_REASIGNAR' ? 'Reasignar' : 'Asignar' }}
                 </button>
               }
               @if ((puedeGestionar$ | async) && transiciones[o.estado].length > 0) {
@@ -194,6 +194,13 @@
                     </button>
                   }
                 </mat-menu>
+              } @else if ((esCliente$ | async) && clientePuedeCancelar(o.estado)) {
+                <button mat-stroked-button type="button" class="boton-estado" (click)="confirmarCambio(o, 'CANCELADA', true)"
+                        [disabled]="cambiando() === o.id" [attr.aria-label]="'Cancelar la orden ' + o.id"
+                        matTooltip="Puedes cancelarla mientras el técnico no haya salido a terreno">
+                  <mat-icon>cancel</mat-icon>
+                  Cancelar
+                </button>
               } @else if (!(puedeGestionar$ | async) || !admiteAsignacion(o.estado)) {
                 <span class="texto-suave">—</span>
               }
@@ -201,7 +208,7 @@
           </ng-container>
 
           <tr mat-header-row *matHeaderRowDef="columnas"></tr>
-          <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
+          <tr mat-row *matRowDef="let fila; columns: columnas" [class.fila-reciente]="recienCambiadas().has(fila.id)"></tr>
         </table>
       </div>
       <mat-paginator

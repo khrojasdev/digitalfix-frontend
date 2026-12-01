@@ -60,12 +60,19 @@
             @if (puedeAsignar()) {
               <button mat-flat-button type="button" (click)="asignar()" [disabled]="trabajando()">
                 <mat-icon>engineering</mat-icon>
-                {{ o.estado === 'ASIGNADA' ? 'Reasignar técnico' : 'Asignar técnico' }}
+                {{ esReasignacion(o.estado) || o.estado === 'POR_REASIGNAR' ? 'Reasignar técnico' : 'Asignar técnico' }}
               </button>
             }
             @for (destino of transiciones(); track destino) {
               <button mat-stroked-button type="button" (click)="cambiarA(destino)" [disabled]="trabajando()">
                 <span class="etiqueta etiqueta--{{ destino }}">{{ nombreEstado[destino] }}</span>
+              </button>
+            }
+            @if (puedeLiberar()) {
+              <button mat-button type="button" class="liberar" (click)="liberar(true)" [disabled]="trabajando()"
+                      matTooltip="El técnico no puede seguir: la orden queda por reasignar con el motivo">
+                <mat-icon>assignment_return</mat-icon>
+                Liberar
               </button>
             }
           } @else if (esTecnico$ | async) {
@@ -75,8 +82,37 @@
                 {{ paso.accion }}
               </button>
             }
+            @if (puedeLiberar()) {
+              <button mat-button type="button" class="liberar" (click)="liberar(false)" [disabled]="trabajando()">
+                <mat-icon>assignment_return</mat-icon>
+                No puedo seguir
+              </button>
+            }
+            @if (puedeCancelarPorEmergencia()) {
+              <button mat-button type="button" class="liberar" (click)="cancelarPorEmergencia()"
+                      [disabled]="trabajando()"
+                      matTooltip="El trabajo ya no se puede hacer: cancela la orden con el motivo">
+                <mat-icon>cancel</mat-icon>
+                Cancelar por emergencia
+              </button>
+            }
+          } @else if ((esCliente$ | async) && clientePuedeCancelar(o.estado)) {
+            <button mat-stroked-button type="button" (click)="cancelarComoCliente()" [disabled]="trabajando()">
+              <mat-icon>cancel</mat-icon>
+              Cancelar mi orden
+            </button>
           }
         </div>
+        @if (o.estado === 'POR_REASIGNAR') {
+          <p class="aviso-reasignar" role="status">
+            <mat-icon inline>info</mat-icon>
+            @if (gestiona$ | async) {
+              El técnico anterior la liberó. Asígnala a otro técnico; el motivo está en el historial.
+            } @else {
+              El técnico asignado no podrá atenderla. Estamos asignando a otro técnico.
+            }
+          </p>
+        }
       </article>
 
       <article class="tarjeta bloque">

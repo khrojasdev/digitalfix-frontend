@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AsyncPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -34,8 +35,12 @@ import {
   OrdenesService,
   TRANSICIONES,
   admiteAsignacion,
+  clientePuedeCancelar,
+  esConflictoDeVersion,
+  esReasignacion,
   mensajeOrdenes,
 } from './ordenes.service';
+import { EnVivoService } from '../../core/http/en-vivo.service';
 
 /**
  * Ordenes de trabajo de la empresa: resumen, filtros, creacion, asignacion de
@@ -76,11 +81,20 @@ export class Workorders implements OnInit {
   protected readonly nombreEstado: Record<string, string | undefined> = NOMBRE_ESTADO;
   protected readonly transiciones: Record<string, EstadoOrden[]> = TRANSICIONES;
   protected readonly admiteAsignacion = admiteAsignacion;
+  protected readonly esReasignacion = esReasignacion;
+  protected readonly clientePuedeCancelar = clientePuedeCancelar;
   protected readonly columnas = ['id', 'servicio', 'estado', 'asignadoA', 'fechaCreacion', 'fechaActualizacion', 'acciones'];
 
   /** Crear: quien opera o solicita. Cambiar estado: quien gestiona. AUDITOR solo mira. */
   protected readonly puedeCrear$ = this.authContext.tieneAlguno$(['ADMIN', 'SUPERVISOR', 'CLIENTE']);
   protected readonly puedeGestionar$ = this.authContext.tieneAlguno$(['ADMIN', 'SUPERVISOR']);
+  /** El CLIENTE solo ve sus ordenes (lo filtra el backend) y puede cancelarlas antes de que el tecnico salga. */
+  // Las acciones de gestion y de tecnico van antes en la plantilla: si alguien
+  // tiene ademas CLIENTE, ve esas.
+  protected readonly esCliente$ = this.authContext.tieneAlguno$(['CLIENTE']);
+  private readonly enVivo = inject(EnVivoService);
+  /** Ordenes que acaban de cambiar por el panel en vivo, para resaltarlas un momento. */
+  protected readonly recienCambiadas = signal<Set<number>>(new Set());
 
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -118,6 +132,33 @@ export class Workorders implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    // Otra persona (o el tecnico en terreno) cambia una orden: se actualiza
+    // la fila sin recargar toda la lista.
+    this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe((evento) => {
+      const existe = this.ordenes().some((o) => o.id === evento.ordenId);
+      if (!existe && evento.estadoNuevo !== 'CREADA') return;
+      this.refrescarOrden(evento.ordenId);
+    });
+  }
+
+  private readonly destruir = inject(DestroyRef);
+
+  /** Trae una orden del backend y la reemplaza (o la agrega si es nueva). */
+  private refrescarOrden(id: number): void {
+    this.service.detalle(id).subscribe({
+      next: ({ orden }) => {
+        this.ordenes.update((lista) =>
+          lista.some((o) => o.id === id) ? lista.map((o) => (o.id === id ? orden : o)) : [orden, ...lista],
+        );
+        this.recienCambiadas.update((s) => new Set(s).add(id));
+        setTimeout(() => this.recienCambiadas.update((s) => {
+          const otro = new Set(s);
+          otro.delete(id);
+          return otro;
+        }), 2500);
+      },
+      error: () => undefined,
+    });
   }
 
   protected cargar(): void {
@@ -218,16 +259,24 @@ export class Workorders implements OnInit {
     });
     ref.afterClosed().subscribe((actualizada: Orden | undefined) => {
       if (!actualizada) return;
+      const verbo = orden.tecnicoId ? 'reasignada' : 'asignada';
       this.ordenes.update((lista) => lista.map((o) => (o.id === actualizada.id ? actualizada : o)));
       this.ajustarPagina();
-      this.avisar(`Orden #${actualizada.id} asignada a ${actualizada.asignadoA ?? 'un técnico'}.`);
+      this.avisar(`Orden #${actualizada.id} ${verbo} a ${actualizada.asignadoA ?? 'un técnico'}.`);
     });
   }
 
   /** Pide un comentario opcional y despues cambia el estado. */
-  protected confirmarCambio(orden: Orden, nuevo: EstadoOrden): void {
+  protected confirmarCambio(orden: Orden, nuevo: EstadoOrden, comoCliente = false): void {
     const ref = this.dialogo.open<CambioEstadoDialog, DatosCambioEstado, CambioConfirmado>(CambioEstadoDialog, {
-      data: { ordenId: orden.id, destino: nuevo },
+      data: comoCliente
+        ? {
+            ordenId: orden.id,
+            destino: nuevo,
+            accion: 'Cancelar mi orden',
+            ayuda: 'Si quieres, cuéntanos por qué. Si ya se le había reservado material, vuelve al stock.',
+          }
+        : { ordenId: orden.id, destino: nuevo },
       autoFocus: 'first-tabbable',
     });
     ref.afterClosed().subscribe((confirmado) => {
@@ -237,7 +286,7 @@ export class Workorders implements OnInit {
 
   protected cambiarEstado(orden: Orden, nuevo: EstadoOrden, comentario?: string | null): void {
     this.cambiando.set(orden.id);
-    this.service.cambiarEstado(orden.id, nuevo, comentario).subscribe({
+    this.service.cambiarEstado(orden.id, nuevo, comentario, orden.version).subscribe({
       next: (actualizada) => {
         this.ordenes.update((lista) => lista.map((o) => (o.id === actualizada.id ? actualizada : o)));
         this.ajustarPagina();
@@ -247,6 +296,8 @@ export class Workorders implements OnInit {
       error: (e: unknown) => {
         this.cambiando.set(null);
         this.avisar(mensajeOrdenes(e, 'cambiar el estado'));
+        // Otra persona la cambio: se muestra como quedo, para decidir de nuevo.
+        if (esConflictoDeVersion(e)) this.refrescarOrden(orden.id);
       },
     });
   }
