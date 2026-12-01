@@ -24,18 +24,19 @@
     background: var(--df-texto-suave);
   }
 
-  &--conectado {
+  // El panel muestra datos del momento tanto con canal en vivo como con el
+  // refresco automatico: el indicador se ve igual en los dos casos.
+  &--conectado,
+  &--conectando,
+  &--reconectando,
+  &--desconectado {
     color: var(--df-exito);
     .punto { background: var(--df-exito); animation: latir 2s infinite; }
   }
 
-  // Sin canal el panel igual se esta refrescando solo: el punto late, como
-  // en "En vivo", porque la pantalla si se esta actualizando.
-  &--reconectando,
-  &--desconectado,
-  &--conectando {
-    color: var(--df-aviso);
-    .punto { background: var(--df-aviso); animation: latir 2s infinite; }
+  &--sin-acceso {
+    color: var(--df-texto-suave);
+    .punto { background: var(--df-texto-suave); }
   }
 }
 

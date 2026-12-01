@@ -141,7 +141,7 @@ export class Workorders implements OnInit {
     });
     // Sin canal en vivo (API Gateway no deja pasar SSE), la lista se refresca
     // sola cada pocos segundos para no depender del boton Actualizar.
-    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar());
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
   }
 
   private readonly destruir = inject(DestroyRef);
@@ -164,9 +164,9 @@ export class Workorders implements OnInit {
     });
   }
 
-  protected cargar(): void {
-    this.cargando.set(true);
-    this.error.set(null);
+  protected cargar(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
     // Ordenes y servicios se cargan por separado: antes iban en un forkJoin y,
     // si fallaba una de las dos, la otra quedaba vacia. Eso hacia que el
     // dialogo de nueva orden dijera "no hay servicios" aunque el catalogo si
@@ -174,11 +174,11 @@ export class Workorders implements OnInit {
     this.service.listar().subscribe({
       next: (ordenes) => {
         this.ordenes.set(ordenes ?? []);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
       error: (e: unknown) => {
-        this.error.set(mensajeOrdenes(e, 'cargar las órdenes'));
-        this.cargando.set(false);
+        if (!silencioso) this.error.set(mensajeOrdenes(e, 'cargar las órdenes'));
+        if (!silencioso) this.cargando.set(false);
       },
     });
     this.pedirServicios().subscribe({

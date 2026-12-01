@@ -7,7 +7,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { Subject, debounceTime } from 'rxjs';
 
-import { AlertaSla, EnVivoService, MS_RESPALDO } from '../../../core/http/en-vivo.service';
+import { AlertaSla, EnVivoService } from '../../../core/http/en-vivo.service';
 import { PanelEnVivo, ReportesService } from '../../reports/reportes.service';
 import { NOMBRE_ESTADO } from '../../workorders/ordenes.service';
 
@@ -74,14 +74,13 @@ export class PanelEnVivoComponent implements OnInit {
     switch (this.enVivo.estado()) {
       case 'conectado':
         return 'En vivo';
-      case 'conectando':
-        return 'Conectando…';
       case 'sin-acceso':
         return 'Sin acceso al canal en vivo';
       default:
-        // Sin canal, el panel se refresca solo cada pocos segundos: se avisa
-        // eso, que es lo que esta pasando, y no "Reconectando".
-        return `Actualizando cada ${MS_RESPALDO / 1000} s`;
+        // Con canal o sin el, el panel muestra el estado del momento: cuando
+        // no hay canal se refresca solo cada pocos segundos. Para quien mira
+        // es lo mismo, asi que el indicador no cambia.
+        return 'En vivo';
     }
   });
 
