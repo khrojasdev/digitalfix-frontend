@@ -96,6 +96,11 @@ export class PanelEnVivoComponent implements OnInit {
       this.refrescar$.next();
     });
 
+    // Sin canal en vivo (API Gateway no deja pasar SSE), el panel se refresca
+    // solo cada pocos segundos: las cifras y las alertas las arma report, que
+    // sigue leyendo Kafka igual.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar());
+
     this.enVivo.alertas$.pipe(takeUntilDestroyed(this.destruir)).subscribe((a) => {
       this.alertas.update((mapa) => {
         const nuevo = new Map(mapa);

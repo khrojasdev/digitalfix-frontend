@@ -1,7 +1,7 @@
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { MsalService } from '@azure/msal-angular';
-import { EMPTY, Observable, filter, map, share } from 'rxjs';
+import { EMPTY, Observable, filter, interval, map, share } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { scopesDeAcceso } from '../auth/msal.config';
@@ -40,6 +40,9 @@ interface EventoSse {
   evento: string;
   datos: unknown;
 }
+
+/** Cada cuanto se refrescan las pantallas cuando no hay canal en vivo. */
+const MS_RESPALDO = 5000;
 
 /**
  * Canal en vivo del BFF (GET /api/stream/panel, Server-Sent Events).
@@ -106,6 +109,18 @@ export class EnVivoService {
 
   /** Alertas de SLA: ordenes atrasadas o sin tecnico (ADMIN y SUPERVISOR). */
   readonly alertas$: Observable<AlertaSla> = this.de<AlertaSla>('alerta');
+
+  /**
+   * Respaldo para cuando el canal en vivo no esta disponible: emite cada pocos
+   * segundos mientras no haya conexion, para que las pantallas se refresquen
+   * solas igual. Hace falta cuando la aplicacion se publica detras de un API
+   * Gateway HTTP, que almacena la respuesta antes de mandarla y corta las
+   * conexiones largas, asi que los eventos nunca llegan. Mientras el canal
+   * esta conectado no emite nada: manda el evento, que es inmediato.
+   */
+  readonly respaldo$: Observable<number> = this.enNavegador
+    ? interval(MS_RESPALDO).pipe(filter(() => this.estado() !== 'conectado' && this.estado() !== 'sin-acceso'))
+    : EMPTY;
 
   private de<T>(tipo: string): Observable<T> {
     if (!this.enNavegador) return EMPTY;
