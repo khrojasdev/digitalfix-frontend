@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EnVivoService } from '../../../core/http/en-vivo.service';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -41,6 +43,8 @@ import { RepuestoForm } from './repuesto-form';
 })
 export class Repuestos implements OnInit {
   private catalogo = inject(CatalogoService);
+  private readonly enVivo = inject(EnVivoService);
+  private readonly destruir = inject(DestroyRef);
 
   protected readonly columnas = ['sku', 'nombre', 'stock', 'minimo', 'costo', 'acciones'];
 
@@ -76,47 +80,50 @@ export class Repuestos implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    // Refresco silencioso: el stock baja al asignar una orden y vuelve al cancelarla.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
+    this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
   }
 
-  protected cargar(): void {
+  protected cargar(silencioso = false): void {
     if (this.soloBajoMinimo()) {
       // cargarBajoMinimo ya deja el contador al dia; no se pide dos veces
-      this.cargarBajoMinimo();
+      this.cargarBajoMinimo(silencioso);
       return;
     }
     this.contarBajoMinimo();
-    this.cargando.set(true);
-    this.error.set(null);
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
     this.catalogo.listarRepuestos(this.pagina(), this.tamano()).subscribe({
       next: (pagina) => {
         this.repuestos.set(pagina.content);
         this.total.set(pagina.totalElements);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
       error: (e) => {
-        this.error.set(mensajeDeError(e, 'cargar los repuestos'));
+        if (!silencioso) this.error.set(mensajeDeError(e, 'cargar los repuestos'));
         this.repuestos.set([]);
         this.total.set(0);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
     });
   }
 
-  private cargarBajoMinimo(): void {
-    this.cargando.set(true);
-    this.error.set(null);
+  private cargarBajoMinimo(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
     this.catalogo.repuestosBajoMinimo().subscribe({
       next: (lista) => {
         this.repuestos.set(lista);
         this.total.set(lista.length);
         this.cuantosBajoMinimo.set(lista.length);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
       error: (e) => {
-        this.error.set(mensajeDeError(e, 'cargar los repuestos bajo su minimo'));
+        if (!silencioso) this.error.set(mensajeDeError(e, 'cargar los repuestos bajo su minimo'));
         this.repuestos.set([]);
         this.total.set(0);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
     });
   }

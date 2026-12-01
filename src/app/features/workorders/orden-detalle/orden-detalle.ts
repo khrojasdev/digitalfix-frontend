@@ -107,32 +107,32 @@ export class OrdenDetalle implements OnInit {
         takeUntilDestroyed(this.destruir),
       )
       .subscribe(() => {
-        if (!this.trabajando()) this.cargar();
+        if (!this.trabajando()) this.cargar(true);
       });
     // Sin canal en vivo (API Gateway no deja pasar SSE), se recarga sola cada
     // pocos segundos para no depender del boton Actualizar.
     this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => {
-      if (!this.trabajando()) this.cargar();
+      if (!this.trabajando()) this.cargar(true);
     });
   }
 
-  protected cargar(): void {
+  protected cargar(silencioso = false): void {
     if (!Number.isInteger(this.id()) || this.id() <= 0) {
-      this.error.set('El número de orden no es válido.');
+      if (!silencioso) this.error.set('El número de orden no es válido.');
       return;
     }
-    this.cargando.set(true);
-    this.error.set(null);
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
     this.service.detalle(this.id()).subscribe({
       next: (detalle) => {
         this.orden.set(detalle.orden);
         this.historial.set(detalle.historial ?? []);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
         this.buscarServicio(detalle.orden.servicioId);
       },
       error: (e: unknown) => {
-        this.error.set(mensajeOrdenes(e, 'cargar la orden'));
-        this.cargando.set(false);
+        if (!silencioso) this.error.set(mensajeOrdenes(e, 'cargar la orden'));
+        if (!silencioso) this.cargando.set(false);
       },
     });
   }

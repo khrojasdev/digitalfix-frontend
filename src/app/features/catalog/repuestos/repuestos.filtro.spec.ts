@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { enVivoDePrueba } from '../../../../testing/en-vivo-doble';
 
 import { Repuestos } from './repuestos';
 import { environment } from '../../../../environments/environment';
@@ -14,7 +15,7 @@ describe('Repuestos · filtros', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Repuestos],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [enVivoDePrueba().proveedor, provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
     fixture = TestBed.createComponent(Repuestos);
     http = TestBed.inject(HttpTestingController);

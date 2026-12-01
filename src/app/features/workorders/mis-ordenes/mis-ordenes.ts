@@ -75,25 +75,25 @@ export class MisOrdenes implements OnInit {
     // El supervisor puede reasignarle o quitarle una orden mientras esta en
     // terreno: la lista se refresca sola, sin apretar Actualizar.
     this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => {
-      if (this.cambiando() === null) this.cargar();
+      if (this.cambiando() === null) this.cargar(true);
     });
     this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => {
-      if (this.cambiando() === null) this.cargar();
+      if (this.cambiando() === null) this.cargar(true);
     });
   }
 
-  protected cargar(): void {
-    this.cargando.set(true);
-    this.error.set(null);
+  protected cargar(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
     this.service.misOrdenes().subscribe({
       next: (datos) => {
         this.tecnico.set(datos?.tecnico ?? null);
         this.ordenes.set(datos?.ordenes ?? []);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
       error: (e: unknown) => {
-        this.error.set(mensajeOrdenes(e, 'cargar tus órdenes'));
-        this.cargando.set(false);
+        if (!silencioso) this.error.set(mensajeOrdenes(e, 'cargar tus órdenes'));
+        if (!silencioso) this.cargando.set(false);
       },
     });
     // Los nombres de los servicios son un extra: si el catalogo falla, se

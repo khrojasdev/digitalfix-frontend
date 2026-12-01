@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { enVivoDePrueba } from '../../../testing/en-vivo-doble';
 
 import { Audit } from './audit';
 import { environment } from '../../../environments/environment';
@@ -20,7 +21,7 @@ describe('Audit', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Audit],
-      providers: [
+      providers: [enVivoDePrueba().proveedor, 
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -185,7 +186,7 @@ describe('Audit desde el detalle de una orden', () => {
   it('con ?ordenId=N filtra los eventos de esa orden y muestra su detalle', async () => {
     await TestBed.configureTestingModule({
       imports: [Audit],
-      providers: [
+      providers: [enVivoDePrueba().proveedor, 
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
