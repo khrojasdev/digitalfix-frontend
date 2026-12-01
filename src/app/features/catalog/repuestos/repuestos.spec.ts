@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { provideZonelessChangeDetection } from '@angular/core';
+import { enVivoDePrueba } from '../../../../testing/en-vivo-doble';
 
 import { Repuestos } from './repuestos';
 import { environment } from '../../../../environments/environment';
@@ -16,7 +17,7 @@ describe('Repuestos', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Repuestos],
-      providers: [
+      providers: [enVivoDePrueba().proveedor, 
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),

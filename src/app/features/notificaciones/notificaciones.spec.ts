@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { enVivoDePrueba } from '../../../testing/en-vivo-doble';
 
 import { Notificaciones } from './notificaciones';
 import { environment } from '../../../environments/environment';
@@ -14,7 +15,7 @@ describe('Notificaciones', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Notificaciones],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [enVivoDePrueba().proveedor, provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
     fixture = TestBed.createComponent(Notificaciones);
     http = TestBed.inject(HttpTestingController);

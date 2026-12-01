@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EnVivoService } from '../../core/http/en-vivo.service';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -44,6 +46,8 @@ import { Aviso, AvisoStock, AvisoSla } from './notificaciones.models';
 })
 export class Notificaciones implements OnInit {
   private notificaciones = inject(NotificacionesService);
+  private readonly enVivo = inject(EnVivoService);
+  private readonly destruir = inject(DestroyRef);
 
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -88,12 +92,15 @@ export class Notificaciones implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    // Refresco silencioso: los avisos de SLA llegan a notify por Kafka.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
+    this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
   }
 
-  protected cargar(): void {
-    this.cargando.set(true);
-    this.error.set(null);
-    this.errorStock.set(null);
+  protected cargar(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
+    if (!silencioso) this.errorStock.set(null);
 
     // Antes iban en un forkJoin: si /api/avisos/stock fallaba (por ejemplo, un
     // notify desplegado sin el consumidor de stock responde 404), se perdian
@@ -101,20 +108,20 @@ export class Notificaciones implements OnInit {
     this.notificaciones.listarAvisos().subscribe({
       next: (avisos) => {
         this.avisos.set(avisos ?? []);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
       error: (e: unknown) => {
-        this.error.set(this.mensaje(e));
-        this.cargando.set(false);
+        if (!silencioso) this.error.set(this.mensaje(e));
+        if (!silencioso) this.cargando.set(false);
       },
     });
 
-    this.errorSla.set(null);
+    if (!silencioso) this.errorSla.set(null);
     this.notificaciones.listarAvisosSla().subscribe({
       next: (sla) => this.avisosSla.set(sla ?? []),
       error: () => {
         this.avisosSla.set([]);
-        this.errorSla.set('No se pudieron cargar las alertas de SLA.');
+        if (!silencioso) this.errorSla.set('No se pudieron cargar las alertas de SLA.');
       },
     });
 
@@ -122,7 +129,7 @@ export class Notificaciones implements OnInit {
       next: (stock) => this.avisosStock.set(stock ?? []),
       error: (e: unknown) => {
         this.avisosStock.set([]);
-        this.errorStock.set(this.mensajeStock(e));
+        if (!silencioso) this.errorStock.set(this.mensajeStock(e));
       },
     });
   }

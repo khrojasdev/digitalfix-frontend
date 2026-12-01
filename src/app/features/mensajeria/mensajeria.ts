@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EnVivoService } from '../../core/http/en-vivo.service';
 import { DecimalPipe, SlicePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -60,6 +62,8 @@ import {
 })
 export class Mensajeria implements OnInit {
   private readonly service = inject(MensajeriaService);
+  private readonly enVivo = inject(EnVivoService);
+  private readonly destruir = inject(DestroyRef);
   private readonly dialogo = inject(MatDialog);
   private readonly aviso = inject(MatSnackBar);
 
@@ -109,10 +113,13 @@ export class Mensajeria implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    // Refresco silencioso: el lag de los consumer groups cambia solo.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
+    this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
   }
 
-  protected cargar(): void {
-    this.cargando.set(true);
+  protected cargar(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
     this.errorKafka.set(null);
     this.errorRabbit.set(null);
     // Cada parte con su propio error: si Kafka no responde, RabbitMQ se ve igual.
@@ -136,7 +143,7 @@ export class Mensajeria implements OnInit {
       this.topicos.set(topicos);
       this.grupos.set(grupos);
       this.colas.set(colas);
-      this.cargando.set(false);
+      if (!silencioso) this.cargando.set(false);
     });
   }
 

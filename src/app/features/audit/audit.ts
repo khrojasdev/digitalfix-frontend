@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EnVivoService } from '../../core/http/en-vivo.service';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -59,6 +61,8 @@ export interface PersonaAuditoria {
 })
 export class Audit implements OnInit {
   private readonly service = inject(AuditoriaService);
+  private readonly enVivo = inject(EnVivoService);
+  private readonly destruir = inject(DestroyRef);
   private readonly usuarios = inject(UsuariosService);
   private readonly authContext = inject(AuthContextService);
   private readonly ruta = inject(ActivatedRoute);
@@ -155,19 +159,19 @@ export class Audit implements OnInit {
     return [p?.email, oid].filter(Boolean).join(' · ');
   }
 
-  protected cargar(): void {
-    this.cargando.set(true);
-    this.error.set(null);
+  protected cargar(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
     this.service.eventos(this.pagina(), this.tamano(), this.filtro()).subscribe({
       next: (pagina) => {
         this.eventos.set(pagina?.content ?? []);
         this.total.set(pagina?.totalElements ?? 0);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
         this.conocer(this.eventos().map((e) => e.autorId));
       },
       error: (e: unknown) => {
-        this.error.set(mensaje(e));
-        this.cargando.set(false);
+        if (!silencioso) this.error.set(mensaje(e));
+        if (!silencioso) this.cargando.set(false);
       },
     });
   }

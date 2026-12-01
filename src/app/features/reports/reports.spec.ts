@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { enVivoDePrueba } from '../../../testing/en-vivo-doble';
 
 import { Reports } from './reports';
 import { formatoDuracion } from './reportes.service';
@@ -16,7 +17,7 @@ describe('Reports', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Reports],
-      providers: [
+      providers: [enVivoDePrueba().proveedor, 
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),

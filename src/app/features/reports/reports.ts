@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EnVivoService } from '../../core/http/en-vivo.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -67,6 +69,8 @@ const COLOR_ESTADO: Record<string, string> = {
 })
 export class Reports implements OnInit {
   private readonly service = inject(ReportesService);
+  private readonly enVivo = inject(EnVivoService);
+  private readonly destruir = inject(DestroyRef);
   private readonly catalogo = inject(CatalogoService);
   private readonly ordenesService = inject(OrdenesService);
   private readonly authContext = inject(AuthContextService);
@@ -196,6 +200,9 @@ export class Reports implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    // Refresco silencioso: los indicadores y el ranking los arma report leyendo Kafka.
+    this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
+    this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
   }
 
   protected elegirPeriodo(periodo: Periodo): void {
@@ -203,10 +210,10 @@ export class Reports implements OnInit {
     this.cargar();
   }
 
-  protected cargar(): void {
-    this.cargando.set(true);
-    this.error.set(null);
-    this.errorOrdenes.set(null);
+  protected cargar(silencioso = false): void {
+    if (!silencioso) this.cargando.set(true);
+    if (!silencioso) this.error.set(null);
+    if (!silencioso) this.errorOrdenes.set(null);
 
     // Tres cargas independientes: si una falla, las otras se muestran igual.
     forkJoin({
@@ -216,13 +223,13 @@ export class Reports implements OnInit {
       next: ({ indicadores, ranking }) => {
         this.indicadoresReport.set(indicadores);
         this.rankingReport.set(ranking ?? []);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
       error: (e: unknown) => {
-        this.error.set(mensaje(e));
+        if (!silencioso) this.error.set(mensaje(e));
         this.indicadoresReport.set(null);
         this.rankingReport.set([]);
-        this.cargando.set(false);
+        if (!silencioso) this.cargando.set(false);
       },
     });
 
@@ -235,7 +242,7 @@ export class Reports implements OnInit {
       next: (ordenes) => this.ordenes.set(ordenes ?? []),
       error: () => {
         this.ordenes.set([]);
-        this.errorOrdenes.set('No se pudieron leer las órdenes de trabajo del período.');
+        if (!silencioso) this.errorOrdenes.set('No se pudieron leer las órdenes de trabajo del período.');
       },
     });
 
