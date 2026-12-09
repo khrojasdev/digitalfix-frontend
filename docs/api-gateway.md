@@ -112,3 +112,27 @@ pasar la petición y quien rechaza es el BFF.
 
 El despliegue del propio contenedor sobre EC2 y el registro de la imagen. Eso
 vive en `digitalfix-infra`.
+
+## Canal en vivo (SSE) y API Gateway
+
+El panel en vivo abre `GET /api/stream/panel`, una respuesta Server-Sent
+Events que no termina nunca. **Un API Gateway HTTP API no la deja pasar:**
+guarda la respuesta completa antes de mandarla y corta a los 30 s. Los
+eventos nunca llegan y el navegador recibe un `503`.
+
+Por eso el canal va por un **API Gateway REST API** con esa sola ruta en modo
+*response streaming* (hasta 15 minutos por conexión; al cortarse, el frontend
+reconecta solo). El resto de la aplicación sigue por el HTTP API.
+
+- La dirección del canal se lee al abrirlo de `/config/en-vivo.json`
+  (`{"canalUrl": "https://<id>.execute-api.us-east-1.amazonaws.com/prod"}`),
+  que entrega el nginx del frontend (`default.conf`). Se cambia en el
+  servidor y se recarga nginx, sin reconstruir la imagen. Vacío = mismo
+  origen que la página.
+- Como el canal queda en otra dirección que la página, `default.conf` responde
+  CORS en `/api/stream/` solo al origen de la página (mapa `$origen_canal`).
+- Mientras el canal no está conectado, las pantallas se refrescan solas cada
+  3 s; al conectarse o reconectarse se ponen al día una vez y desde ahí viven
+  de los eventos. El panel muestra **En vivo** solo con el canal conectado.
+
+Pasos en la consola de AWS: `docs/streaming-en-aws.md` en `digitalfix-infra`.

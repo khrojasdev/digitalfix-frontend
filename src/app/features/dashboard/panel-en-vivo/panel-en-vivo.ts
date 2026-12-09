@@ -70,19 +70,14 @@ export class PanelEnVivoComponent implements OnInit {
     return puntos.map((p) => ({ ...p, alto: Math.round((p.eventos / max) * 100) }));
   });
 
-  protected readonly textoConexion = computed(() => {
-    switch (this.enVivo.estado()) {
-      case 'conectado':
-        return 'En vivo';
-      case 'sin-acceso':
-        return 'Sin acceso al canal en vivo';
-      default:
-        // Con canal o sin el, el panel muestra el estado del momento: cuando
-        // no hay canal se refresca solo cada pocos segundos. Para quien mira
-        // es lo mismo, asi que el indicador no cambia.
-        return 'En vivo';
-    }
-  });
+  /**
+   * "En vivo" solo cuando el canal (Kafka -> BFF -> SSE) esta conectado. Sin
+   * canal el panel igual se refresca solo cada pocos segundos, pero se dice:
+   * asi se ve de un vistazo si los eventos estan llegando por streaming.
+   */
+  protected readonly textoConexion = computed(() =>
+    this.enVivo.estado() === 'conectado' ? 'En vivo' : 'Actualización automática',
+  );
 
   ngOnInit(): void {
     this.cargar();

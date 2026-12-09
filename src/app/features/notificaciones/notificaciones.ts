@@ -13,6 +13,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
+import { debounceTime } from 'rxjs';
 
 import { ESTADOS, NOMBRE_TIPO_EVENTO } from '../workorders/ordenes.service';
 import { NotificacionesService } from './notificaciones.service';
@@ -95,6 +96,11 @@ export class Notificaciones implements OnInit {
     // Refresco silencioso: los avisos de SLA llegan a notify por Kafka.
     this.enVivo.respaldo$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
     this.enVivo.actividad$.pipe(takeUntilDestroyed(this.destruir)).subscribe(() => this.cargar(true));
+    // Una alerta de SLA se convierte en aviso en ms-notify: se espera un poco
+    // a que quede guardado y se recarga.
+    this.enVivo.alertas$
+      .pipe(debounceTime(1500), takeUntilDestroyed(this.destruir))
+      .subscribe(() => this.cargar(true));
   }
 
   protected cargar(silencioso = false): void {
