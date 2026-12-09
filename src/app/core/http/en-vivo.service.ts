@@ -1,7 +1,7 @@
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { MsalService } from '@azure/msal-angular';
-import { EMPTY, Observable, filter, interval, map, share } from 'rxjs';
+import { EMPTY, Observable, Subject, filter, interval, map, merge, share } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { scopesDeAcceso } from '../auth/msal.config';
@@ -45,11 +45,23 @@ interface EventoSse {
 export const MS_RESPALDO = 3000;
 
 /**
+ * Configuracion del canal en vivo que entrega el nginx del frontend (se edita
+ * en el servidor, sin recompilar la imagen). Ver default.conf.
+ */
+export const RUTA_CONFIG_EN_VIVO = '/config/en-vivo.json';
+
+/**
  * Canal en vivo del BFF (GET /api/stream/panel, Server-Sent Events).
  *
  * Se abre con fetch y no con EventSource porque EventSource no deja mandar la
  * cabecera Authorization: con fetch el token va igual que en cualquier otra
  * llamada y nunca en la URL.
+ *
+ * Donde se abre: el API Gateway HTTP API de la aplicacion no deja pasar SSE
+ * (almacena la respuesta completa y corta a los 30 s). Por eso el canal puede
+ * ir por otra direccion, la de un API Gateway REST API con la ruta en modo
+ * streaming, que se lee de /config/en-vivo.json (campo canalUrl). Si no hay
+ * configuracion, el canal va por la misma direccion que el resto de la API.
  *
  * Hay una sola conexion para toda la aplicacion: se abre cuando la primera
  * pantalla se suscribe y se cierra cuando se va la ultima. Si se corta, se
@@ -63,6 +75,12 @@ export class EnVivoService {
   /** Para mostrar "en vivo", "reconectando"... en pantalla. */
   readonly estado = signal<EstadoConexion>('desconectado');
 
+  /** Avisa cada vez que el canal queda conectado (o reconectado). */
+  private readonly alConectar = new Subject<void>();
+
+  /** Direccion base del canal, leida una sola vez de la configuracion. */
+  private base: Promise<string> | null = null;
+
   private readonly eventos$: Observable<EventoSse> = new Observable<EventoSse>((suscriptor) => {
     const control = new AbortController();
     let intentos = 0;
@@ -71,7 +89,8 @@ export class EnVivoService {
     const conectar = async (): Promise<void> => {
       this.estado.set(intentos === 0 ? 'conectando' : 'reconectando');
       try {
-        const respuesta = await fetch(`${environment.apiUrl}/api/stream/panel`, {
+        const base = await this.direccionDelCanal();
+        const respuesta = await fetch(`${base}/api/stream/panel`, {
           headers: { Accept: 'text/event-stream', Authorization: `Bearer ${await this.token()}` },
           signal: control.signal,
         });
@@ -85,6 +104,9 @@ export class EnVivoService {
         }
         intentos = 0;
         this.estado.set('conectado');
+        // Lo que paso mientras no habia canal no llega por el: las pantallas
+        // se ponen al dia una vez y desde ahi viven de los eventos.
+        this.alConectar.next();
         await this.leer(respuesta.body, (e) => suscriptor.next(e));
         throw new Error('El servidor cerro el canal');
       } catch {
@@ -111,15 +133,17 @@ export class EnVivoService {
   readonly alertas$: Observable<AlertaSla> = this.de<AlertaSla>('alerta');
 
   /**
-   * Respaldo para cuando el canal en vivo no esta disponible: emite cada pocos
-   * segundos mientras no haya conexion, para que las pantallas se refresquen
-   * solas igual. Hace falta cuando la aplicacion se publica detras de un API
-   * Gateway HTTP, que almacena la respuesta antes de mandarla y corta las
-   * conexiones largas, asi que los eventos nunca llegan. Mientras el canal
-   * esta conectado no emite nada: manda el evento, que es inmediato.
+   * Respaldo del canal en vivo. Emite:
+   * - cada pocos segundos mientras el canal NO este conectado (conectando,
+   *   reconectando o un rol sin canal), para que las pantallas no se queden
+   *   quietas mientras tanto;
+   * - una vez cada vez que el canal se conecta o reconecta, para recuperar lo
+   *   que paso durante el corte.
+   * Con el canal conectado no hay refresco periodico: las pantallas se
+   * actualizan con cada evento, que llega al instante.
    */
-  readonly respaldo$: Observable<number> = this.enNavegador
-    ? interval(MS_RESPALDO).pipe(filter(() => this.estado() !== 'conectado' && this.estado() !== 'sin-acceso'))
+  readonly respaldo$: Observable<unknown> = this.enNavegador
+    ? merge(interval(MS_RESPALDO).pipe(filter(() => this.estado() !== 'conectado')), this.alConectar)
     : EMPTY;
 
   private de<T>(tipo: string): Observable<T> {
@@ -128,6 +152,15 @@ export class EnVivoService {
       filter((e) => e.evento === tipo),
       map((e) => e.datos as T),
     );
+  }
+
+  /** Base del canal: canalUrl de /config/en-vivo.json o, si no hay, la de la API. */
+  private direccionDelCanal(): Promise<string> {
+    this.base ??= fetch(RUTA_CONFIG_EN_VIVO, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((config: unknown) => urlDelCanal(config, environment.apiUrl));
+    return this.base;
   }
 
   private async token(): Promise<string> {
@@ -155,6 +188,19 @@ export class EnVivoService {
       }
     }
   }
+}
+
+/**
+ * Direccion base del canal en vivo segun la configuracion: el canalUrl si es
+ * una URL http(s) valida (sin la barra final), y si no, la direccion por
+ * defecto (la misma de la API).
+ */
+export function urlDelCanal(config: unknown, porDefecto: string): string {
+  const valor = (config as { canalUrl?: unknown } | null)?.canalUrl;
+  if (typeof valor !== 'string' || !/^https?:\/\/[^\s/]+/i.test(valor.trim())) {
+    return porDefecto;
+  }
+  return valor.trim().replace(/\/+$/, '');
 }
 
 /** Un bloque SSE ("event: x" + "data: {...}") a evento; null si es un latido o no trae datos. */
